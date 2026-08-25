@@ -227,8 +227,10 @@ export default function AnalysisCard({ analysis }) {
                             </p>
 
                             <p className="mt-2 font-mono text-lg font-semibold text-white">
-                                {analysis.vt_detections}/
-                                {analysis.vt_total_engines}
+                                {analysis.vt_detections != null &&
+                                analysis.vt_total_engines != null
+                                    ? `${analysis.vt_detections}/${analysis.vt_total_engines}`
+                                    : "Unavailable"}
                             </p>
 
                             <p className="mt-1 text-xs text-slate-500">

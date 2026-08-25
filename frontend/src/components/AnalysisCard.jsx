@@ -407,6 +407,9 @@ export default function AnalysisCard({ analysis }) {
             <PEInfoCard
                 peInfo={analysis.pe_info}
                 mitreInfo={analysis.mitre_info}
+                validationWarnings={analysis.validation_warnings}
+                stringInfo={analysis.string_info}
+                entropyInfo={analysis.entropy_info}
             />
         </>
     );

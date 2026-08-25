@@ -4,12 +4,20 @@ import {
     Code2,
     FileCode2,
     ShieldAlert,
+    Link,
+    Activity,
 } from "lucide-react";
 
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
-export default function PEInfoCard({ peInfo, mitreInfo }) {
+export default function PEInfoCard({
+    peInfo,
+    mitreInfo,
+    validationWarnings,
+    stringInfo,
+    entropyInfo,
+}) {
     if (!peInfo) return null;
 
     function getEntropyLevel(entropy) {
@@ -59,6 +67,10 @@ export default function PEInfoCard({ peInfo, mitreInfo }) {
 
         return "border-blue-500/30 bg-blue-950/40 text-blue-300";
     }
+
+    const urls = stringInfo?.urls ?? [];
+    const warnings = validationWarnings ?? [];
+    const overallEntropy = entropyInfo?.entropy;
 
     return (
         <Card className="mt-8 border border-slate-800 bg-slate-900 shadow-xl">
@@ -300,6 +312,74 @@ export default function PEInfoCard({ peInfo, mitreInfo }) {
                         </div>
                     </section>
 
+                    {/* Overall Entropy */}
+                    {typeof overallEntropy === "number" && (
+                        <section>
+                            <div className="flex items-center gap-3">
+                                <Activity className="h-5 w-5 text-cyan-400" />
+
+                                <div>
+                                    <h3 className="text-lg font-semibold text-white">
+                                        Overall Entropy
+                                    </h3>
+
+                                    <p className="text-sm text-slate-500">
+                                        Average entropy across the analyzed
+                                        executable sections.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950 p-5">
+                                <div className="flex items-center justify-between">
+                                    <div>
+                                        <p className="text-xs uppercase tracking-widest text-slate-500">
+                                            Entropy
+                                        </p>
+
+                                        <p
+                                            className={`mt-1 text-2xl font-bold ${
+                                                getEntropyLevel(overallEntropy)
+                                                    .text
+                                            }`}
+                                        >
+                                            {overallEntropy.toFixed(2)}
+                                        </p>
+                                    </div>
+
+                                    <div
+                                        className={`text-sm font-semibold ${
+                                            getEntropyLevel(overallEntropy)
+                                                .text
+                                        }`}
+                                    >
+                                        {getEntropyLevel(overallEntropy).label}
+                                    </div>
+                                </div>
+
+                                <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-800">
+                                    <div
+                                        className={`h-full rounded-full ${
+                                            getEntropyLevel(overallEntropy).bar
+                                        }`}
+                                        style={{
+                                            width: `${Math.min(
+                                                (overallEntropy / 8) * 100,
+                                                100
+                                            )}%`,
+                                        }}
+                                    />
+                                </div>
+
+                                <div className="mt-2 flex justify-between text-xs text-slate-600">
+                                    <span>0</span>
+                                    <span>4</span>
+                                    <span>8</span>
+                                </div>
+                            </div>
+                        </section>
+                    )}
+
                     {/* Section Analysis */}
                     <section>
                         <div>
@@ -471,6 +551,69 @@ export default function PEInfoCard({ peInfo, mitreInfo }) {
                             </div>
                         </div>
                     </section>
+
+                    {/* Validation Warnings */}
+                    {warnings.length > 0 && (
+                        <section>
+                            <div className="flex items-center gap-3">
+                                <AlertTriangle className="h-5 w-5 text-yellow-400" />
+
+                                <div>
+                                    <h3 className="text-lg font-semibold text-white">
+                                        Validation Warnings
+                                    </h3>
+
+                                    <p className="text-sm text-slate-500">
+                                        Warnings generated while validating the
+                                        analyzed file.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="mt-4 space-y-2">
+                                {warnings.map((warning, index) => (
+                                    <div
+                                        key={index}
+                                        className="flex gap-3 rounded-lg border border-yellow-500/20 bg-yellow-950/20 p-4 text-sm text-yellow-300"
+                                    >
+                                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                                        <span>{warning}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        </section>
+                    )}
+
+                    {/* Extracted URLs */}
+                    {urls.length > 0 && (
+                        <section>
+                            <div className="flex items-center gap-3">
+                                <Link className="h-5 w-5 text-cyan-400" />
+
+                                <div>
+                                    <h3 className="text-lg font-semibold text-white">
+                                        Extracted URLs
+                                    </h3>
+
+                                    <p className="text-sm text-slate-500">
+                                        URLs discovered in the executable's
+                                        static strings.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="mt-4 space-y-2">
+                                {urls.map((url, index) => (
+                                    <div
+                                        key={`${url}-${index}`}
+                                        className="break-all rounded-lg border border-slate-800 bg-slate-950 px-4 py-3 font-mono text-xs text-slate-300"
+                                    >
+                                        {url}
+                                    </div>
+                                ))}
+                            </div>
+                        </section>
+                    )}
 
                     {/* MITRE ATT&CK */}
                     {mitreInfo && mitreInfo.length > 0 && (

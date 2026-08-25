@@ -95,6 +95,7 @@ export default function Dashboard() {
                 />
 
                 <AnalysisHistory
+                    refreshTrigger={statsRefresh}
                     onSelectAnalysis={handleHistoricalAnalysis}
                 />
             </div>

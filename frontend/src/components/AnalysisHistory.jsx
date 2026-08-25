@@ -4,7 +4,10 @@ import { RefreshCw, Search, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
-export default function AnalysisHistory({ onSelectAnalysis }) {
+export default function AnalysisHistory({
+    refreshTrigger,
+    onSelectAnalysis,
+}) {
     const [analyses, setAnalyses] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -80,7 +83,7 @@ export default function AnalysisHistory({ onSelectAnalysis }) {
 
     useEffect(() => {
         loadHistory(1);
-    }, [search, verdictFilter, sortBy]);
+    }, [search, verdictFilter, sortBy, refreshTrigger]);
 
     useEffect(() => {
         loadHistory(page);

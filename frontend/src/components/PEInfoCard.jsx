@@ -20,7 +20,34 @@ export default function PEInfoCard({
 }) {
     if (!peInfo) return null;
 
+    const suspiciousApis = peInfo.suspicious_apis ?? [];
+    const sections = peInfo.sections ?? [];
+    const dlls = peInfo.dlls ?? [];
+
+    const packer = peInfo.packer ?? {
+        detected: false,
+        import_count: 0,
+        reasons: [],
+    };
+
+    const safePackerReasons = packer.reasons ?? [];
+    const warnings = validationWarnings ?? [];
+    const urls = stringInfo?.urls ?? [];
+
+    const overallEntropy =
+        typeof entropyInfo?.entropy === "number"
+            ? entropyInfo.entropy
+            : null;
+
     function getEntropyLevel(entropy) {
+        if (typeof entropy !== "number") {
+            return {
+                label: "Unavailable",
+                text: "text-slate-400",
+                bar: "bg-slate-600",
+            };
+        }
+
         if (entropy >= 7.5) {
             return {
                 label: "Very High",
@@ -68,10 +95,6 @@ export default function PEInfoCard({
         return "border-blue-500/30 bg-blue-950/40 text-blue-300";
     }
 
-    const urls = stringInfo?.urls ?? [];
-    const warnings = validationWarnings ?? [];
-    const overallEntropy = entropyInfo?.entropy;
-
     return (
         <Card className="mt-8 border border-slate-800 bg-slate-900 shadow-xl">
             <CardContent className="p-0">
@@ -100,7 +123,7 @@ export default function PEInfoCard({
                         </p>
 
                         <p className="mt-2 text-lg font-semibold text-white">
-                            {peInfo.architecture}
+                            {peInfo.architecture ?? "Unavailable"}
                         </p>
                     </div>
 
@@ -110,7 +133,7 @@ export default function PEInfoCard({
                         </p>
 
                         <p className="mt-2 text-lg font-semibold text-white">
-                            {peInfo.section_count}
+                            {peInfo.section_count ?? sections.length}
                         </p>
                     </div>
 
@@ -120,7 +143,7 @@ export default function PEInfoCard({
                         </p>
 
                         <p className="mt-2 font-mono text-sm text-slate-300">
-                            {peInfo.entry_point}
+                            {peInfo.entry_point ?? "Unavailable"}
                         </p>
                     </div>
 
@@ -130,7 +153,7 @@ export default function PEInfoCard({
                         </p>
 
                         <p className="mt-2 text-lg font-semibold text-white">
-                            {peInfo.packer.import_count}
+                            {packer.import_count ?? 0}
                         </p>
                     </div>
 
@@ -141,12 +164,12 @@ export default function PEInfoCard({
 
                         <p
                             className={`mt-2 text-lg font-semibold ${
-                                peInfo.suspicious_apis.length > 0
+                                suspiciousApis.length > 0
                                     ? "text-red-400"
                                     : "text-emerald-400"
                             }`}
                         >
-                            {peInfo.suspicious_apis.length}
+                            {suspiciousApis.length}
                         </p>
                     </div>
 
@@ -157,12 +180,12 @@ export default function PEInfoCard({
 
                         <p
                             className={`mt-2 font-semibold ${
-                                peInfo.packer.detected
+                                packer.detected
                                     ? "text-red-400"
                                     : "text-emerald-400"
                             }`}
                         >
-                            {peInfo.packer.detected
+                            {packer.detected
                                 ? "Indicators Found"
                                 : "None Detected"}
                         </p>
@@ -171,7 +194,7 @@ export default function PEInfoCard({
 
                 <div className="space-y-10 p-8">
                     {/* Imported DLLs */}
-                    {peInfo.dlls && peInfo.dlls.length > 0 && (
+                    {dlls.length > 0 && (
                         <section>
                             <div className="flex items-center gap-3">
                                 <Code2 className="h-5 w-5 text-blue-400" />
@@ -188,9 +211,9 @@ export default function PEInfoCard({
                             </div>
 
                             <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                                {peInfo.dlls.map((dll) => (
+                                {dlls.map((dll, index) => (
                                     <div
-                                        key={dll}
+                                        key={`${dll}-${index}`}
                                         className="rounded-lg border border-slate-800 bg-slate-950 px-4 py-3 font-mono text-xs text-slate-300"
                                     >
                                         {dll}
@@ -217,11 +240,11 @@ export default function PEInfoCard({
                             </div>
                         </div>
 
-                        {peInfo.suspicious_apis.length > 0 ? (
+                        {suspiciousApis.length > 0 ? (
                             <div className="mt-4 flex flex-wrap gap-2">
-                                {peInfo.suspicious_apis.map((api) => (
+                                {suspiciousApis.map((api, index) => (
                                     <Badge
-                                        key={api}
+                                        key={`${api}-${index}`}
                                         className="border border-red-500/30 bg-red-950/40 px-3 py-1.5 font-mono text-xs text-red-300 hover:bg-red-950/40"
                                     >
                                         {api}
@@ -239,7 +262,7 @@ export default function PEInfoCard({
                     {/* Packer Analysis */}
                     <section>
                         <div className="flex items-center gap-3">
-                            {peInfo.packer.detected ? (
+                            {packer.detected ? (
                                 <AlertTriangle className="h-5 w-5 text-red-400" />
                             ) : (
                                 <CheckCircle2 className="h-5 w-5 text-emerald-400" />
@@ -266,12 +289,12 @@ export default function PEInfoCard({
 
                                     <p
                                         className={`mt-1 font-semibold ${
-                                            peInfo.packer.detected
+                                            packer.detected
                                                 ? "text-red-400"
                                                 : "text-emerald-400"
                                         }`}
                                     >
-                                        {peInfo.packer.detected
+                                        {packer.detected
                                             ? "Packer indicators detected"
                                             : "No packer indicators detected"}
                                     </p>
@@ -283,19 +306,19 @@ export default function PEInfoCard({
                                     </p>
 
                                     <p className="mt-1 font-mono text-lg text-white">
-                                        {peInfo.packer.import_count}
+                                        {packer.import_count ?? 0}
                                     </p>
                                 </div>
                             </div>
 
-                            {peInfo.packer.reasons.length > 0 && (
+                            {safePackerReasons.length > 0 && (
                                 <div className="mt-5 border-t border-slate-800 pt-5">
                                     <p className="text-xs uppercase tracking-widest text-slate-500">
                                         Detection Reasons
                                     </p>
 
                                     <ul className="mt-3 space-y-2">
-                                        {peInfo.packer.reasons.map(
+                                        {safePackerReasons.map(
                                             (reason, index) => (
                                                 <li
                                                     key={index}
@@ -313,7 +336,7 @@ export default function PEInfoCard({
                     </section>
 
                     {/* Overall Entropy */}
-                    {typeof overallEntropy === "number" && (
+                    {overallEntropy !== null && (
                         <section>
                             <div className="flex items-center gap-3">
                                 <Activity className="h-5 w-5 text-cyan-400" />
@@ -353,7 +376,10 @@ export default function PEInfoCard({
                                                 .text
                                         }`}
                                     >
-                                        {getEntropyLevel(overallEntropy).label}
+                                        {
+                                            getEntropyLevel(overallEntropy)
+                                                .label
+                                        }
                                     </div>
                                 </div>
 
@@ -393,163 +419,183 @@ export default function PEInfoCard({
                             </p>
                         </div>
 
-                        <div className="mt-4 overflow-hidden rounded-xl border border-slate-800">
-                            <div className="hidden grid-cols-[1.2fr_1fr_1fr_1.4fr] border-b border-slate-800 bg-slate-950 px-5 py-3 text-xs uppercase tracking-widest text-slate-500 md:grid">
-                                <span>Section</span>
-                                <span>Size</span>
-                                <span>Entropy</span>
-                                <span>Permissions</span>
-                            </div>
+                        {sections.length > 0 ? (
+                            <div className="mt-4 overflow-hidden rounded-xl border border-slate-800">
+                                <div className="hidden grid-cols-[1.2fr_1fr_1fr_1.4fr] border-b border-slate-800 bg-slate-950 px-5 py-3 text-xs uppercase tracking-widest text-slate-500 md:grid">
+                                    <span>Section</span>
+                                    <span>Size</span>
+                                    <span>Entropy</span>
+                                    <span>Permissions</span>
+                                </div>
 
-                            <div className="divide-y divide-slate-800">
-                                {peInfo.sections.map((section) => {
-                                    const entropy = getEntropyLevel(
-                                        section.entropy
-                                    );
+                                <div className="divide-y divide-slate-800">
+                                    {sections.map((section, index) => {
+                                        const sectionEntropy =
+                                            typeof section.entropy === "number"
+                                                ? section.entropy
+                                                : null;
 
-                                    return (
-                                        <div
-                                            key={section.name}
-                                            className="bg-slate-900 p-5 transition-colors hover:bg-slate-800/50"
-                                        >
-                                            <div className="grid gap-5 md:grid-cols-[1.2fr_1fr_1fr_1.4fr] md:items-center">
-                                                {/* Section */}
-                                                <div>
-                                                    <p className="text-xs uppercase tracking-widest text-slate-600 md:hidden">
-                                                        Section
-                                                    </p>
+                                        const entropy =
+                                            getEntropyLevel(sectionEntropy);
 
-                                                    <p className="mt-1 font-mono font-semibold text-white md:mt-0">
-                                                        {section.name}
-                                                    </p>
+                                        const permissions =
+                                            section.permissions ?? {};
 
-                                                    {section.findings.length >
-                                                        0 && (
-                                                        <div className="mt-2 flex items-center gap-1.5 text-xs text-yellow-400">
-                                                            <AlertTriangle className="h-3.5 w-3.5" />
+                                        const findings =
+                                            section.findings ?? [];
 
-                                                            {section.findings.join(
-                                                                ", "
-                                                            )}
-                                                        </div>
-                                                    )}
-                                                </div>
-
-                                                {/* Size */}
-                                                <div>
-                                                    <p className="text-xs uppercase tracking-widest text-slate-600 md:hidden">
-                                                        Size
-                                                    </p>
-
-                                                    <div className="mt-1 text-xs text-slate-400 md:mt-0">
-                                                        <span>
-                                                            Virtual:{" "}
-                                                            <span className="font-mono text-slate-300">
-                                                                {
-                                                                    section.virtual_size
-                                                                }
-                                                            </span>
-                                                        </span>
-
-                                                        <span className="mx-2 text-slate-700">
-                                                            /
-                                                        </span>
-
-                                                        <span>
-                                                            Raw:{" "}
-                                                            <span className="font-mono text-slate-300">
-                                                                {
-                                                                    section.raw_size
-                                                                }
-                                                            </span>
-                                                        </span>
-                                                    </div>
-                                                </div>
-
-                                                {/* Entropy */}
-                                                <div>
-                                                    <div className="flex items-center justify-between">
+                                        return (
+                                            <div
+                                                key={`${section.name ?? "section"}-${index}`}
+                                                className="bg-slate-900 p-5 transition-colors hover:bg-slate-800/50"
+                                            >
+                                                <div className="grid gap-5 md:grid-cols-[1.2fr_1fr_1fr_1.4fr] md:items-center">
+                                                    {/* Section */}
+                                                    <div>
                                                         <p className="text-xs uppercase tracking-widest text-slate-600 md:hidden">
-                                                            Entropy
+                                                            Section
                                                         </p>
 
-                                                        <span
-                                                            className={`font-mono text-sm font-semibold ${entropy.text}`}
-                                                        >
-                                                            {section.entropy.toFixed(
-                                                                2
-                                                            )}
-                                                        </span>
+                                                        <p className="mt-1 font-mono font-semibold text-white md:mt-0">
+                                                            {section.name ??
+                                                                "Unnamed"}
+                                                        </p>
+
+                                                        {findings.length > 0 && (
+                                                            <div className="mt-2 flex items-center gap-1.5 text-xs text-yellow-400">
+                                                                <AlertTriangle className="h-3.5 w-3.5" />
+
+                                                                {findings.join(
+                                                                    ", "
+                                                                )}
+                                                            </div>
+                                                        )}
                                                     </div>
 
-                                                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-800">
-                                                        <div
-                                                            className={`h-full rounded-full ${entropy.bar}`}
-                                                            style={{
-                                                                width: `${Math.min(
-                                                                    (section.entropy /
-                                                                        8) *
-                                                                        100,
-                                                                    100
-                                                                )}%`,
-                                                            }}
-                                                        />
+                                                    {/* Size */}
+                                                    <div>
+                                                        <p className="text-xs uppercase tracking-widest text-slate-600 md:hidden">
+                                                            Size
+                                                        </p>
+
+                                                        <div className="mt-1 text-xs text-slate-400 md:mt-0">
+                                                            <span>
+                                                                Virtual:{" "}
+                                                                <span className="font-mono text-slate-300">
+                                                                    {section.virtual_size ??
+                                                                        "N/A"}
+                                                                </span>
+                                                            </span>
+
+                                                            <span className="mx-2 text-slate-700">
+                                                                /
+                                                            </span>
+
+                                                            <span>
+                                                                Raw:{" "}
+                                                                <span className="font-mono text-slate-300">
+                                                                    {section.raw_size ??
+                                                                        "N/A"}
+                                                                </span>
+                                                            </span>
+                                                        </div>
                                                     </div>
 
-                                                    <p
-                                                        className={`mt-1 text-xs ${entropy.text}`}
-                                                    >
-                                                        {entropy.label}
-                                                    </p>
-                                                </div>
+                                                    {/* Entropy */}
+                                                    <div>
+                                                        <div className="flex items-center justify-between">
+                                                            <p className="text-xs uppercase tracking-widest text-slate-600 md:hidden">
+                                                                Entropy
+                                                            </p>
 
-                                                {/* Permissions */}
-                                                <div>
-                                                    <p className="text-xs uppercase tracking-widest text-slate-600 md:hidden">
-                                                        Permissions
-                                                    </p>
+                                                            <span
+                                                                className={`font-mono text-sm font-semibold ${entropy.text}`}
+                                                            >
+                                                                {sectionEntropy !==
+                                                                null
+                                                                    ? sectionEntropy.toFixed(
+                                                                          2
+                                                                      )
+                                                                    : "N/A"}
+                                                            </span>
+                                                        </div>
 
-                                                    <div className="mt-2 flex gap-2 md:mt-0">
-                                                        <span
-                                                            className={`rounded border px-2 py-1 font-mono text-xs ${getPermissionClass(
-                                                                section
-                                                                    .permissions
-                                                                    .read,
-                                                                "read"
-                                                            )}`}
+                                                        {sectionEntropy !==
+                                                            null && (
+                                                            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-800">
+                                                                <div
+                                                                    className={`h-full rounded-full ${entropy.bar}`}
+                                                                    style={{
+                                                                        width: `${Math.min(
+                                                                            (sectionEntropy /
+                                                                                8) *
+                                                                                100,
+                                                                            100
+                                                                        )}%`,
+                                                                    }}
+                                                                />
+                                                            </div>
+                                                        )}
+
+                                                        <p
+                                                            className={`mt-1 text-xs ${entropy.text}`}
                                                         >
-                                                            R
-                                                        </span>
+                                                            {entropy.label}
+                                                        </p>
+                                                    </div>
 
-                                                        <span
-                                                            className={`rounded border px-2 py-1 font-mono text-xs ${getPermissionClass(
-                                                                section
-                                                                    .permissions
-                                                                    .write,
-                                                                "write"
-                                                            )}`}
-                                                        >
-                                                            W
-                                                        </span>
+                                                    {/* Permissions */}
+                                                    <div>
+                                                        <p className="text-xs uppercase tracking-widest text-slate-600 md:hidden">
+                                                            Permissions
+                                                        </p>
 
-                                                        <span
-                                                            className={`rounded border px-2 py-1 font-mono text-xs ${getPermissionClass(
-                                                                section
-                                                                    .permissions
-                                                                    .execute,
-                                                                "execute"
-                                                            )}`}
-                                                        >
-                                                            X
-                                                        </span>
+                                                        <div className="mt-2 flex gap-2 md:mt-0">
+                                                            <span
+                                                                className={`rounded border px-2 py-1 font-mono text-xs ${getPermissionClass(
+                                                                    Boolean(
+                                                                        permissions.read
+                                                                    ),
+                                                                    "read"
+                                                                )}`}
+                                                            >
+                                                                R
+                                                            </span>
+
+                                                            <span
+                                                                className={`rounded border px-2 py-1 font-mono text-xs ${getPermissionClass(
+                                                                    Boolean(
+                                                                        permissions.write
+                                                                    ),
+                                                                    "write"
+                                                                )}`}
+                                                            >
+                                                                W
+                                                            </span>
+
+                                                            <span
+                                                                className={`rounded border px-2 py-1 font-mono text-xs ${getPermissionClass(
+                                                                    Boolean(
+                                                                        permissions.execute
+                                                                    ),
+                                                                    "execute"
+                                                                )}`}
+                                                            >
+                                                                X
+                                                            </span>
+                                                        </div>
                                                     </div>
                                                 </div>
                                             </div>
-                                        </div>
-                                    );
-                                })}
+                                        );
+                                    })}
+                                </div>
                             </div>
-                        </div>
+                        ) : (
+                            <div className="mt-4 rounded-lg border border-slate-800 bg-slate-950 p-4 text-sm text-slate-400">
+                                No PE section information is available.
+                            </div>
+                        )}
                     </section>
 
                     {/* Validation Warnings */}
@@ -634,47 +680,60 @@ export default function PEInfoCard({
                             </div>
 
                             <div className="mt-4 grid gap-4 lg:grid-cols-2">
-                                {mitreInfo.map((technique) => (
-                                    <div
-                                        key={technique.technique}
-                                        className="rounded-xl border border-purple-500/20 bg-purple-950/10 p-5"
-                                    >
-                                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                                            <div>
-                                                <span className="font-mono text-sm font-semibold text-purple-400">
-                                                    {technique.technique}
+                                {mitreInfo.map((technique, index) => {
+                                    const evidence = technique.evidence ?? [];
+
+                                    return (
+                                        <div
+                                            key={`${technique.technique ?? "technique"}-${index}`}
+                                            className="rounded-xl border border-purple-500/20 bg-purple-950/10 p-5"
+                                        >
+                                            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                                <div>
+                                                    <span className="font-mono text-sm font-semibold text-purple-400">
+                                                        {technique.technique ??
+                                                            "Unknown"}
+                                                    </span>
+
+                                                    <h4 className="mt-1 text-base font-semibold text-white">
+                                                        {technique.name ??
+                                                            "Unknown Technique"}
+                                                    </h4>
+                                                </div>
+
+                                                <span className="w-fit rounded-full border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-400">
+                                                    {technique.confidence ??
+                                                        "Unknown"}{" "}
+                                                    confidence
                                                 </span>
-
-                                                <h4 className="mt-1 text-base font-semibold text-white">
-                                                    {technique.name}
-                                                </h4>
                                             </div>
 
-                                            <span className="w-fit rounded-full border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-400">
-                                                {technique.confidence} confidence
-                                            </span>
-                                        </div>
+                                            {evidence.length > 0 && (
+                                                <div className="mt-5">
+                                                    <p className="text-xs uppercase tracking-widest text-slate-600">
+                                                        Evidence
+                                                    </p>
 
-                                        <div className="mt-5">
-                                            <p className="text-xs uppercase tracking-widest text-slate-600">
-                                                Evidence
-                                            </p>
-
-                                            <div className="mt-2 flex flex-wrap gap-2">
-                                                {technique.evidence.map(
-                                                    (evidence) => (
-                                                        <span
-                                                            key={evidence}
-                                                            className="rounded-md border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-slate-300"
-                                                        >
-                                                            {evidence}
-                                                        </span>
-                                                    )
-                                                )}
-                                            </div>
+                                                    <div className="mt-2 flex flex-wrap gap-2">
+                                                        {evidence.map(
+                                                            (
+                                                                item,
+                                                                evidenceIndex
+                                                            ) => (
+                                                                <span
+                                                                    key={`${item}-${evidenceIndex}`}
+                                                                    className="rounded-md border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-slate-300"
+                                                                >
+                                                                    {item}
+                                                                </span>
+                                                            )
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            )}
                                         </div>
-                                    </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         </section>
                     )}

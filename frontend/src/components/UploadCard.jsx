@@ -1,5 +1,10 @@
 import { useRef, useState } from "react";
-import { UploadCloud, FileCheck2 } from "lucide-react";
+import {
+    AlertCircle,
+    FileCheck2,
+    UploadCloud,
+    X,
+} from "lucide-react";
 
 import AnalysisCard from "./AnalysisCard";
 import AIChatCard from "./AIChatCard";
@@ -18,9 +23,12 @@ export default function UploadCard({
     const [selectedFile, setSelectedFile] = useState(null);
     const [loading, setLoading] = useState(false);
     const [dragActive, setDragActive] = useState(false);
+    const [error, setError] = useState(null);
 
     function handleFile(file) {
         if (!file) return;
+
+        setError(null);
 
         const allowedExtensions = [".exe", ".dll", ".sys"];
         const filename = file.name.toLowerCase();
@@ -30,7 +38,10 @@ export default function UploadCard({
         );
 
         if (!isAllowed) {
-            alert("Please select a Windows PE file (.exe, .dll, or .sys).");
+            setSelectedFile(null);
+            setError(
+                "Unsupported file type. Please select a Windows PE file (.exe, .dll, or .sys)."
+            );
             return;
         }
 
@@ -62,9 +73,14 @@ export default function UploadCard({
         handleFile(file);
     }
 
+    function clearError() {
+        setError(null);
+    }
+
     async function analyzeFile() {
         if (!selectedFile) return;
 
+        setError(null);
         setLoading(true);
 
         const formData = new FormData();
@@ -80,7 +96,21 @@ export default function UploadCard({
             );
 
             if (!response.ok) {
-                throw new Error("Upload failed");
+                let message = "Failed to analyze the file.";
+
+                try {
+                    const errorData = await response.json();
+
+                    if (typeof errorData.detail === "string") {
+                        message = errorData.detail;
+                    } else if (errorData.detail) {
+                        message = JSON.stringify(errorData.detail);
+                    }
+                } catch {
+                    // Backend did not return JSON.
+                }
+
+                throw new Error(message);
             }
 
             const data = await response.json();
@@ -89,7 +119,11 @@ export default function UploadCard({
             onAnalysisComplete();
         } catch (error) {
             console.error(error);
-            alert("Failed to analyze the file.");
+
+            setError(
+                error.message ||
+                    "Unable to analyze the file. Please try again."
+            );
         } finally {
             setLoading(false);
         }
@@ -107,6 +141,31 @@ export default function UploadCard({
                         Upload a Windows PE executable for AI-powered static
                         malware analysis.
                     </p>
+
+                    {error && (
+                        <div className="mt-6 flex items-start gap-3 rounded-xl border border-red-500/30 bg-red-950/30 p-4">
+                            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
+
+                            <div className="min-w-0 flex-1">
+                                <p className="text-sm font-semibold text-red-300">
+                                    Analysis Error
+                                </p>
+
+                                <p className="mt-1 break-words text-sm leading-6 text-red-200/80">
+                                    {error}
+                                </p>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={clearError}
+                                className="shrink-0 rounded-md p-1 text-red-400 transition-colors hover:bg-red-500/10 hover:text-red-300"
+                                aria-label="Dismiss error"
+                            >
+                                <X className="h-4 w-4" />
+                            </button>
+                        </div>
+                    )}
 
                     <div
                         onClick={() => fileInputRef.current?.click()}

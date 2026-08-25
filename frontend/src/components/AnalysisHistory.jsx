@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { RefreshCw, Search, ChevronLeft, ChevronRight } from "lucide-react";
+import {
+    RefreshCw,
+    Search,
+    ChevronLeft,
+    ChevronRight,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -51,9 +56,9 @@ export default function AnalysisHistory({
 
             const data = await response.json();
 
-            setAnalyses(data.items);
-            setTotal(data.total);
-            setTotalPages(data.total_pages);
+            setAnalyses(data.items ?? []);
+            setTotal(data.total ?? 0);
+            setTotalPages(data.total_pages ?? 0);
         } catch (error) {
             console.error(error);
             setError("Unable to load analysis history.");
@@ -82,30 +87,37 @@ export default function AnalysisHistory({
     }
 
     useEffect(() => {
+        setPage(1);
         loadHistory(1);
     }, [search, verdictFilter, sortBy, refreshTrigger]);
 
     useEffect(() => {
-        loadHistory(page);
+        if (page !== 1) {
+            loadHistory(page);
+        }
     }, [page]);
 
     function handleSearchChange(event) {
         setSearch(event.target.value);
-        setPage(1);
     }
 
     function handleVerdictChange(event) {
         setVerdictFilter(event.target.value);
-        setPage(1);
     }
 
     function handleSortChange(event) {
         setSortBy(event.target.value);
-        setPage(1);
     }
 
     function handleRefresh() {
         loadHistory(page);
+    }
+
+    function clearFilters() {
+        setSearch("");
+        setVerdictFilter("All");
+        setSortBy("newest");
+        setPage(1);
     }
 
     return (
@@ -194,11 +206,7 @@ export default function AnalysisHistory({
                         {total === 0 && (
                             <button
                                 type="button"
-                                onClick={() => {
-                                    setSearch("");
-                                    setVerdictFilter("All");
-                                    setPage(1);
-                                }}
+                                onClick={clearFilters}
                                 className="mt-3 text-sm text-blue-400 hover:text-blue-300"
                             >
                                 Clear filters

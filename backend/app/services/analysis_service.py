@@ -232,52 +232,70 @@ class AnalysisService:
     def get_analysis_for_chat(self, filename, db):
         # First try the in-memory cache
         event = self.get_analysis(filename)
-    
+
         if event is not None:
             return event
-    
+
         # Fall back to SQLite
         repository = AnalysisRepository(db)
-    
+
         analysis = repository.get_by_filename(filename)
-    
+
         if analysis is None:
             return None
-    
+
         event = SecurityEvent(
             filename=analysis.filename,
             sha256=analysis.sha256,
             source=analysis.source,
             file_size=analysis.file_size or 0,
         )
-    
+
         event.detected_type = analysis.detected_type
         event.risk_score = analysis.risk_score
         event.verdict = analysis.verdict
-    
+
+        event.validation_warnings = (
+            json.loads(analysis.validation_warnings)
+            if analysis.validation_warnings
+            else []
+        )
+
+        event.string_info = (
+            json.loads(analysis.string_info)
+            if analysis.string_info
+            else None
+        )
+
+        event.entropy_info = (
+            json.loads(analysis.entropy_info)
+            if analysis.entropy_info
+            else None
+        )
+
         event.virustotal_info = {
             "detections": analysis.vt_detections,
             "total_engines": analysis.vt_total_engines,
         }
-    
+
         event.signature_info = {
             "signed": analysis.signed,
         }
-    
+
         event.pe_info = (
             json.loads(analysis.pe_info)
             if analysis.pe_info
             else None
         )
-    
+
         event.mitre_info = (
             json.loads(analysis.mitre_info)
             if analysis.mitre_info
             else []
         )
-    
+
         event.ai_explanation = analysis.ai_explanation
-    
+
         return event
     
 analysis_service = AnalysisService()

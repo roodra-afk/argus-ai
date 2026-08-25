@@ -189,28 +189,157 @@ class AIService:
         )
 
     def build_chat_prompt(self, event, question):
+        if event.mitre_info:
+            mitre_text = "\n".join(
+                f"- {technique['technique']} - {technique['name']} "
+                f"(confidence: {technique['confidence']}; "
+                f"evidence: {', '.join(technique['evidence'])})"
+                for technique in event.mitre_info
+            )
+        else:
+            mitre_text = "None"
+
+        if event.pe_info and event.pe_info.get("suspicious_apis"):
+            suspicious_apis = "\n".join(
+                f"- {api}"
+                for api in event.pe_info["suspicious_apis"]
+            )
+        else:
+            suspicious_apis = "None"
+
+        if (
+            event.pe_info
+            and event.pe_info.get("packer")
+            and event.pe_info["packer"].get("reasons")
+        ):
+            packer_reasons = "\n".join(
+                f"- {reason}"
+                for reason in event.pe_info["packer"]["reasons"]
+            )
+        else:
+            packer_reasons = "None"
+
+        if event.validation_warnings:
+            validation_warnings = "\n".join(
+                f"- {warning}"
+                for warning in event.validation_warnings
+            )
+        else:
+            validation_warnings = "None"
+
+        if event.pe_info:
+            architecture = event.pe_info.get("architecture", "N/A")
+            section_count = event.pe_info.get("section_count", "N/A")
+            entry_point = event.pe_info.get("entry_point", "N/A")
+            sections = event.pe_info.get("sections", [])
+        else:
+            architecture = "N/A"
+            section_count = "N/A"
+            entry_point = "N/A"
+            sections = []
+
+        section_text = "\n".join(
+            f"- {section.get('name', 'N/A')}: "
+            f"entropy={section.get('entropy', 'N/A')}, "
+            f"virtual_size={section.get('virtual_size', 'N/A')}, "
+            f"raw_size={section.get('raw_size', 'N/A')}, "
+            f"permissions={section.get('permissions', {})}, "
+            f"findings={section.get('findings', [])}"
+            for section in sections
+        ) or "None"
+
+        if event.string_info:
+            string_info = str(event.string_info)
+        else:
+            string_info = "None"
+
+        if event.entropy_info:
+            entropy_info = str(event.entropy_info)
+        else:
+            entropy_info = "None"
+
+        if event.virustotal_info:
+            vt_detections = event.virustotal_info.get(
+                "detections",
+                "N/A",
+            )
+            vt_total = event.virustotal_info.get(
+                "total_engines",
+                "N/A",
+            )
+            virustotal = f"{vt_detections}/{vt_total}"
+        else:
+            virustotal = "Unavailable"
+
+        if event.signature_info:
+            signed = event.signature_info.get("signed", "Unknown")
+        else:
+            signed = "Unknown"
+
         return f"""
 You are Argus AI, an expert malware analyst.
 
-You have already analyzed the following file.
+You are answering a follow-up question about a previously analyzed file.
 
+STRICT RULES:
+- Use only the evidence provided below.
+- Do not invent facts.
+- Do not assume that common Windows APIs are malicious.
+- A digital signature does not prove that a file is safe.
+- A low VirusTotal detection count does not prove that a detection is a false positive.
+- If VirusTotal reports detections, acknowledge them accurately.
+- Do not claim that a packer exists or does not exist.
+- If the packer heuristic found nothing, say "no packer indicators were detected".
+- Explain MITRE ATT&CK mappings using the supplied evidence.
+- If the evidence is insufficient to answer the question, explicitly say so.
+- Do not make claims stronger than the evidence supports.
+- Answer the user's question directly.
+- Keep the answer concise, technical, and easy to understand.
+
+FILE
 Filename: {event.filename}
+SHA256: {event.sha256}
 Risk Score: {event.risk_score}/100
 Verdict: {event.verdict}
+Detected Type: {event.detected_type}
 
-Previous Analysis:
-{event.ai_explanation}
+PE INFORMATION
+Architecture: {architecture}
+Sections: {section_count}
+Entry Point: {entry_point}
 
-The user now asks:
+SUSPICIOUS APIs
+{suspicious_apis}
 
+PACKER ANALYSIS
+{packer_reasons}
+
+SECTION ANALYSIS
+{section_text}
+
+VALIDATION WARNINGS
+{validation_warnings}
+
+STRING ANALYSIS
+{string_info}
+
+ENTROPY ANALYSIS
+{entropy_info}
+
+VIRUSTOTAL
+Detections: {virustotal}
+
+DIGITAL SIGNATURE
+Signed: {signed}
+
+MITRE ATT&CK
+{mitre_text}
+
+PREVIOUS AI ANALYSIS
+{event.ai_explanation or "None"}
+
+USER QUESTION
 {question}
-
-Answer only using the available analysis.
-
-If the analysis does not contain enough information,
-say so instead of making assumptions.
-
-Keep the answer concise, technical, and easy to understand.
 """
 
     def chat(self, event, question):

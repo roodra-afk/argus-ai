@@ -19,7 +19,14 @@ export default function ThreatOverview({ refreshTrigger }) {
 
             const data = await response.json();
 
-            setStats(data);
+            setStats({
+                total: data.total ?? 0,
+                malicious: data.malicious ?? 0,
+                suspicious: data.suspicious ?? 0,
+                benign: data.benign ?? 0,
+                average_risk: data.average_risk ?? 0,
+            });
+
             setError(false);
         } catch (error) {
             console.error(error);
@@ -45,6 +52,7 @@ export default function ThreatOverview({ refreshTrigger }) {
                     >
                         <CardContent className="p-6">
                             <div className="h-4 w-24 animate-pulse rounded bg-slate-800" />
+
                             <div className="mt-4 h-8 w-16 animate-pulse rounded bg-slate-800" />
                         </CardContent>
                     </Card>

@@ -56,7 +56,22 @@ export default function AnalysisHistory({
 
             const data = await response.json();
 
-            setAnalyses(data.items ?? []);
+            setAnalyses(
+                Array.isArray(data.items)
+                    ? data.items.map((analysis) => ({
+                          ...analysis,
+                          filename: analysis.filename ?? "Unknown file",
+                          sha256: analysis.sha256 ?? "Unavailable",
+                          verdict: analysis.verdict ?? "Unknown",
+                          risk_score: analysis.risk_score ?? 0,
+                          vt_detections: analysis.vt_detections ?? null,
+                          vt_total_engines:
+                              analysis.vt_total_engines ?? null,
+                          signed: analysis.signed ?? false,
+                      }))
+                    : []
+            );
+
             setTotal(data.total ?? 0);
             setTotalPages(data.total_pages ?? 0);
         } catch (error) {
@@ -251,7 +266,7 @@ export default function AnalysisHistory({
                                 <tbody>
                                     {analyses.map((analysis) => (
                                         <tr
-                                            key={analysis.id}
+                                            key={analysis.id ?? analysis.sha256}
                                             className="border-b border-slate-800/60 transition-colors hover:bg-slate-800/40"
                                         >
                                             <td className="px-4 py-4">
@@ -273,7 +288,10 @@ export default function AnalysisHistory({
                                                             : analysis.verdict ===
                                                               "Malicious"
                                                             ? "text-red-400"
-                                                            : "text-yellow-400"
+                                                            : analysis.verdict ===
+                                                              "Suspicious"
+                                                            ? "text-yellow-400"
+                                                            : "text-slate-400"
                                                     }
                                                 >
                                                     {analysis.verdict}
@@ -287,8 +305,11 @@ export default function AnalysisHistory({
                                             </td>
 
                                             <td className="px-4 py-4 text-slate-300">
-                                                {analysis.vt_detections}/
-                                                {analysis.vt_total_engines}
+                                                {analysis.vt_detections != null &&
+                                                analysis.vt_total_engines !=
+                                                    null
+                                                    ? `${analysis.vt_detections}/${analysis.vt_total_engines}`
+                                                    : "Unavailable"}
                                             </td>
 
                                             <td className="px-4 py-4">
@@ -343,9 +364,7 @@ export default function AnalysisHistory({
                             <Button
                                 variant="outline"
                                 size="sm"
-                                disabled={
-                                    page >= totalPages || loading
-                                }
+                                disabled={page >= totalPages || loading}
                                 onClick={() =>
                                     setPage((current) => current + 1)
                                 }

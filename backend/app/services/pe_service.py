@@ -1,15 +1,18 @@
+import pefile
+
 from app.core.suspicious_sections import SUSPICIOUS_SECTIONS
 from app.core.suspicious_apis import SUSPICIOUS_APIS
 from app.core.packer_signatures import PACKER_SIGNATURES
 
-import pefile
 
 MACHINE_TYPES = {
     0x14C: "x86",
     0x8664: "x64",
 }
 
+
 class PEService:
+
     def get_status(self):
         return {
             "service": "PE Service",
@@ -17,15 +20,14 @@ class PEService:
         }
 
     def load_pe(self, file):
-        pe = pefile.PE(data=file.file.read())
-
-        file.file.seek(0)
-
-        return pe
+        try:
+            data = file.file.read()
+            return pefile.PE(data=data)
+        finally:
+            file.file.seek(0)
 
     def get_machine_type(self, pe):
         machine = pe.FILE_HEADER.Machine
-
         return MACHINE_TYPES.get(machine, hex(machine))
 
     def get_section_count(self, pe):
@@ -45,6 +47,11 @@ class PEService:
     def get_entry_point(self, pe):
         return hex(pe.OPTIONAL_HEADER.AddressOfEntryPoint)
 
+    def decode_name(self, value):
+        if isinstance(value, bytes):
+            return value.decode("ascii", errors="replace").strip("\x00")
+        return str(value)
+
     def get_imported_dlls(self, pe):
         dlls = []
 
@@ -52,9 +59,9 @@ class PEService:
             return dlls
 
         for entry in pe.DIRECTORY_ENTRY_IMPORT:
-            dlls.append(entry.dll.decode())
+            dlls.append(self.decode_name(entry.dll))
 
-        return dlls
+        return sorted(set(dlls), key=str.lower)
 
     def get_imported_apis(self, pe):
         apis = []
@@ -65,82 +72,34 @@ class PEService:
         for entry in pe.DIRECTORY_ENTRY_IMPORT:
             for imp in entry.imports:
                 if imp.name:
-                    apis.append(imp.name.decode())
+                    apis.append(self.decode_name(imp.name))
+                else:
+                    apis.append(f"ordinal_{imp.ordinal}")
 
         return apis
 
     def get_suspicious_apis(self, pe):
-        suspicious = set()
+        imported_apis = self.get_imported_apis(pe)
 
-        for api in self.get_imported_apis(pe):
-            if api in SUSPICIOUS_APIS:
-                suspicious.add(api)
+        suspicious = {
+            api for api in imported_apis
+            if api in SUSPICIOUS_APIS
+        }
 
         return sorted(suspicious)
 
-    def detect_packer(self, pe):
-        reasons = []
-        
-        for section in pe.sections:
-            entropy = self.calculate_entropy(section)
-            permissions = self.get_permissions(section)
-            
-            name = self.get_section_name(section).lower()
-
-            if name in PACKER_SIGNATURES:
-                reasons.append(
-                    f"Known packer section: {PACKER_SIGNATURES[name]}"
-                )
-
-            if (
-                entropy >= 7.3 and
-                permissions["execute"]
-            ):
-                reasons.append(
-                    f"High entropy exectuable section: {self.get_section_name(section)}"
-                )
-
-        imports = self.get_imported_apis(pe)
-        import_count = len(imports)
-
-        if import_count <= 15:
-            reasons.append(
-                f"Very small import table ({len(imports)} imports)"
-            )
-
-        return {
-            "detected": len(reasons) > 0,
-            "reason_count": len(reasons),
-            "import_count": import_count,
-            "reasons": reasons
-        }
-
-    def get_sections(self, pe):
-        sections = []
-
-        for section in pe.sections:
-            section_info = {
-                "name": self.get_section_name(section),
-                "virtual_size": section.Misc_VirtualSize,
-                "raw_size": section.SizeOfRawData,
-                "entropy": self.calculate_entropy(section),
-                "permissions": self.get_permissions(section),
-                "findings": self.analyze_section(section)
-            }
-
-            sections.append(section_info)
-
-        return sections
+    def get_section_name(self, section):
+        return self.decode_name(section.Name).strip()
 
     def calculate_entropy(self, section):
-        return round(section.get_entropy(), 2)
-
-    def get_section_name(self, section):
-        return section.Name.decode().rstrip("\x00")
+        try:
+            return round(section.get_entropy(), 2)
+        except (ValueError, TypeError):
+            return 0.0
 
     def get_permissions(self, section):
         characteristics = section.Characteristics
-        
+
         return {
             "read": bool(characteristics & 0x40000000),
             "write": bool(characteristics & 0x80000000),
@@ -152,7 +111,6 @@ class PEService:
 
         entropy = self.calculate_entropy(section)
         permissions = self.get_permissions(section)
-
         name = self.get_section_name(section).lower()
 
         if name in SUSPICIOUS_SECTIONS:
@@ -162,18 +120,69 @@ class PEService:
             findings.append("High entropy section")
 
         if (
-            permissions["read"] and
-            permissions["write"] and
-            permissions["execute"]
+            permissions["read"]
+            and permissions["write"]
+            and permissions["execute"]
         ):
             findings.append("RWX section")
 
-        if (
-            permissions["write"] and
-            permissions["execute"]
-        ):
+        elif permissions["write"] and permissions["execute"]:
             findings.append("Writable executable section")
 
         return findings
-        
+
+    def detect_packer(self, pe):
+        reasons = []
+
+        for section in pe.sections:
+            name = self.get_section_name(section).lower()
+            normalized_name = name.lstrip(".")
+            entropy = self.calculate_entropy(section)
+            permissions = self.get_permissions(section)
+
+            # Match both dotted and non-dotted packer signatures.
+            packer = (
+                PACKER_SIGNATURES.get(name)
+                or PACKER_SIGNATURES.get(normalized_name)
+            )
+
+            if packer:
+                reasons.append(
+                    f"Known packer section: {packer}"
+                )
+
+            if (
+                entropy >= 7.3
+                and permissions["execute"]
+            ):
+                reasons.append(
+                    f"High entropy executable section: {name}"
+                )
+
+        imports = self.get_imported_apis(pe)
+
+        # A small import table alone is not sufficient evidence of packing.
+        return {
+            "detected": bool(reasons),
+            "reason_count": len(reasons),
+            "import_count": len(imports),
+            "reasons": reasons
+        }
+
+    def get_sections(self, pe):
+        sections = []
+
+        for section in pe.sections:
+            sections.append({
+                "name": self.get_section_name(section),
+                "virtual_size": section.Misc_VirtualSize,
+                "raw_size": section.SizeOfRawData,
+                "entropy": self.calculate_entropy(section),
+                "permissions": self.get_permissions(section),
+                "findings": self.analyze_section(section)
+            })
+
+        return sections
+
+
 pe_service = PEService()

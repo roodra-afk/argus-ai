@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class SectionPermissions(BaseModel):
@@ -54,10 +54,10 @@ class UploadResponse(BaseModel):
     vt_detections: int | None = None
     vt_total_engines: int | None = None
 
-    signed: bool
+    signed: bool | None = None
 
     pe_info: PEInfo | None = None
-    mitre_info: list[MITRETechnique] = []
+    mitre_info: list[MITRETechnique] = Field(default_factory=list)
 
     validation_warnings: list[str] | None = None
     string_info: dict | None = None

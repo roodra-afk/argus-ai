@@ -1,23 +1,30 @@
-import requests
 import os
+import logging
 
+import requests
 from dotenv import load_dotenv
 
+
+logger = logging.getLogger(__name__)
+
+
 class VirusTotalService:
+
     def __init__(self):
         load_dotenv()
-        
-        self.api_key=os.getenv("VIRUSTOTAL_API_KEY")
+
+        self.api_key = os.getenv("VIRUSTOTAL_API_KEY", "").strip()
         self.base_url = "https://www.virustotal.com/api/v3"
-        
+        self.timeout = (5, 15)
+
     def get_status(self):
         return {
             "service": "VirusTotal Service",
-            "status": "ready"
+            "status": "ready" if self.is_configured() else "not_configured"
         }
-        
+
     def is_configured(self):
-        return self.api_key is not None
+        return bool(self.api_key)
 
     def get_headers(self):
         return {
@@ -25,45 +32,62 @@ class VirusTotalService:
         }
 
     def get(self, endpoint):
-        response = requests.get(
+        return requests.get(
             f"{self.base_url}{endpoint}",
-            headers=self.get_headers()
+            headers=self.get_headers(),
+            timeout=self.timeout
         )
 
-        return response
-
     def lookup_file(self, sha256):
+
         if not self.is_configured():
-            print("Virustotal API key not configured")
+            logger.info("VirusTotal API key not configured.")
             return None
 
-        response = self.get(f"/files/{sha256}")
+        try:
+            response = self.get(f"/files/{sha256}")
 
-        print("Status:", response.status_code)
-        print("Respones:", response.text)
-        
-        if response.status_code != 200:
+            if response.status_code != 200:
+                logger.warning(
+                    "VirusTotal lookup failed with HTTP %s.",
+                    response.status_code
+                )
+                return None
+
+            payload = response.json()
+            data = payload.get("data", {}).get("attributes", {})
+
+            stats = data.get("last_analysis_stats") or {}
+
+            detections = stats.get("malicious", 0)
+            suspicious = stats.get("suspicious", 0)
+            undetected = stats.get("undetected", 0)
+
+            return {
+                "detections": detections,
+                "suspicious": suspicious,
+                "undetected": undetected,
+                "total_engines": sum(stats.values()),
+                "sha256": data.get("sha256", sha256),
+                "times_submitted": data.get("times_submitted", 0),
+                "first_submission": data.get("first_submission_date"),
+                "last_analysis": data.get("last_analysis_date"),
+                "reputation": data.get("reputation", 0),
+                "tags": data.get("tags", []),
+                "magic": data.get("magic", "Unknown")
+            }
+
+        except requests.exceptions.Timeout:
+            logger.warning("VirusTotal request timed out.")
             return None
 
-        data = response.json()["data"]["attributes"]
+        except requests.exceptions.RequestException as exc:
+            logger.warning("VirusTotal network error: %s", exc)
+            return None
 
-        stats = data["last_analysis_stats"]
-        total_engines = sum(stats.values())
+        except (ValueError, TypeError, AttributeError, KeyError) as exc:
+            logger.warning("Invalid VirusTotal response: %s", exc)
+            return None
 
-        return {
-            "detections": stats["malicious"],
-            "suspicious": stats["suspicious"],
-            "undetected": stats["undetected"],
-            "total_engines": total_engines,
-            "sha256": data["sha256"],
-            "times_submitted": data["times_submitted"],
-            "first_submission": data["first_submission_date"],
-            "last_analysis": data["last_analysis_date"],
-            "reputation": data["reputation"],
-            "tags": data.get("tags", []),
-            "magic": data["magic"]
-        }
 
-        return None
-        
 virustotal_service = VirusTotalService()

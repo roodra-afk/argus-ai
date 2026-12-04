@@ -1,22 +1,69 @@
 import os
 import time
+import logging
 
 from dotenv import load_dotenv
 from google import genai
+from google.genai import types
+
+
+logger = logging.getLogger(__name__)
 
 class AIService:
     def __init__(self):
-           load_dotenv()
-       
-           self.client = genai.Client(
-               api_key=os.getenv("GEMINI_API_KEY")
-           )   
-           
+        load_dotenv()
+
+        self.api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        self.model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
+        self.client = None
+
+        if self.api_key:
+            try:
+                self.client = genai.Client(
+                    api_key=self.api_key,
+                    http_options=types.HttpOptions(timeout=20000),
+                )
+            except Exception as error:
+                logger.warning(
+                    "Gemini client initialization failed: %s",
+                    type(error).__name__,
+                )
+
     def get_status(self):
         return {
             "service": "AI Service",
-            "status": "ready"
+            "status": "ready" if self.client else "not_configured",
         }
+
+    def _generate_text(self, prompt):
+        if not self.client:
+            return None
+
+        for attempt in range(2):
+            try:
+                response = self.client.models.generate_content(
+                    model=self.model,
+                    contents=prompt,
+                )
+
+                result = response.text
+
+                if result and result.strip():
+                    return result.strip()
+
+                logger.warning("Gemini returned an empty response.")
+
+            except Exception as error:
+                logger.warning(
+                    "Gemini request attempt %s failed: %s",
+                    attempt + 1,
+                    type(error).__name__,
+                )
+
+                if attempt == 0:
+                    time.sleep(1)
+
+        return None
 
     def build_prompt(self, event):
         # MITRE ATT&CK evidence
@@ -156,36 +203,15 @@ class AIService:
 
     def generate_explanation(self, event):
         prompt = self.build_prompt(event)
-    
-        print(f"AI prompt length: {len(prompt)}")
-    
-        for attempt in range(3):
-            try:
-                response = self.client.models.generate_content(
-                    model="gemini-3.5-flash",
-                    contents=prompt,
-                )
-    
-                print(
-                    f"AI explanation generated successfully "
-                    f"(attempt {attempt + 1})."
-                )
-    
-                return response.text
-    
-            except Exception as error:
-                print(
-                    f"AI explanation attempt {attempt + 1} failed: "
-                    f"{type(error).__name__}: {error}"
-                )
-    
-                if attempt < 2:
-                    time.sleep(2 ** attempt)
-    
+        result = self._generate_text(prompt)
+
+        if result:
+            return result
+
         return (
             "AI explanation temporarily unavailable. "
-            "The static analysis completed successfully, "
-            "but the AI analysis service encountered an error."
+            "The static analysis completed, but the AI service "
+            "could not generate an explanation."
         )
 
     def build_chat_prompt(self, event, question):
@@ -344,12 +370,15 @@ USER QUESTION
 
     def chat(self, event, question):
         prompt = self.build_chat_prompt(event, question)
+        result = self._generate_text(prompt)
 
-        response = self.client.models.generate_content(
-            model="gemini-3.5-flash",
-            contents=prompt,
+        if result:
+            return result
+
+        return (
+            "AI chat is temporarily unavailable. "
+            "The analysis results are still available."
         )
 
-        return response.text
-                        
+
 ai_service = AIService()

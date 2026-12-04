@@ -1,8 +1,11 @@
 import math
+from collections import Counter
+
 
 class EntropyService:
+
     def get_status(self):
-        return{
+        return {
             "service": "Entropy Service",
             "status": "ready"
         }
@@ -11,23 +14,25 @@ class EntropyService:
         if not data:
             return 0.0
 
+        data_length = len(data)
+        frequencies = Counter(data)
+
         entropy = 0.0
 
-        for byte in range(256):
-            probability = data.count(byte) / len(data)
-
-            if probability > 0:
-                entropy -= probability * math.log2(probability)
+        for count in frequencies.values():
+            probability = count / data_length
+            entropy -= probability * math.log2(probability)
 
         return round(entropy, 2)
 
     def get_summary(self, file):
-        data = file.file.read()
+        try:
+            data = file.file.read()
+            return {
+                "entropy": self.calculate_entropy(data)
+            }
+        finally:
+            file.file.seek(0)
 
-        file.file.seek(0)
-
-        return {
-            "entropy": self.calculate_entropy(data)
-        }
 
 entropy_service = EntropyService()

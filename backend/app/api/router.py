@@ -16,6 +16,7 @@ from app.services.report_service import report_service
 
 from app.db.database import get_db
 from app.repositories.analysis_repository import AnalysisRepository
+from app.services.upload_validation_service import UploadValidationError
 
 
 router = APIRouter(
@@ -51,10 +52,16 @@ def upload_file(
     file: UploadFile = File(...),
     db=Depends(get_db),
 ):
-    event = analysis_service.analyze_file(
-        file,
-        db,
-    )
+    try:
+        event = analysis_service.analyze_file(
+            file,
+            db,
+        )
+    except UploadValidationError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.message,
+        ) from exc
 
     return UploadResponse(
         filename=file.filename,
@@ -78,7 +85,11 @@ def upload_file(
             else None
         ),
 
-        signed=event.signature_info["signed"],
+        signed=(
+            event.signature_info.get("signed")
+            if event.signature_info
+            else None
+        ),
 
         pe_info=event.pe_info,
         mitre_info=event.mitre_info,

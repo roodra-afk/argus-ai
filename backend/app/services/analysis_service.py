@@ -15,10 +15,14 @@ from app.core.file_types import EXPECTED_EXTENSIONS
 from app.core.signatures import FILE_SIGNATURES
 from app.models.security_event import SecurityEvent
 from app.services.ai_service import ai_service
+from app.services.upload_validation_service import upload_validation_service
 
 import mimetypes
 import os
 import hashlib
+import logging
+
+logger = logging.getLogger(__name__)
 
 class AnalysisService:
     def __init__(self):
@@ -111,6 +115,8 @@ class AnalysisService:
         )
         
     def analyze_file(self, file, db):
+        detected_type, file_size = upload_validation_service.validate(file)
+
         sha256 = self.calc_sha256(file)
     
         repository = AnalysisRepository(db)
@@ -131,36 +137,62 @@ class AnalysisService:
             filename=file.filename,
             sha256=sha256,
             source="manual_upload",
-            file_size=file.size
+            file_size=file_size
         )
 
-        event.virustotal_info = virustotal_service.lookup_file(event.sha256)
+        try:
+            event.virustotal_info = virustotal_service.lookup_file(event.sha256)
+        except Exception:
+            logger.exception("VirusTotal enrichment failed.")
+            event.virustotal_info = None
 
         self.extract_metadata(event)
-        self.detect_file_type(file, event)
+        event.detected_type = detected_type
         self.validate_file(event)
 
         event.string_info = string_service.get_summary(file)
         event.entropy_info = entropy_service.get_summary(file)
         
         if event.detected_type == "Windows Executable":
-            pe = pe_service.load_pe(file)
-            event.pe_info = pe_service.get_summary(pe)
-            event.signature_info = signature_service.get_summary(pe)
-            event.mitre_info = mitre_service.get_summary(pe)
+            try:
+                pe = pe_service.load_pe(file)
+                event.pe_info = pe_service.get_summary(pe)
+                event.signature_info = signature_service.get_summary(pe)
+                event.mitre_info = mitre_service.get_summary(pe)
+            except Exception:
+                logger.exception("PE analysis failed.")
+                event.pe_info = None
+                event.signature_info = None
+                event.mitre_info = []
+                event.validation_warnings.append(
+                    "PE analysis could not be completed."
+                )
+            finally:
+                file.file.seek(0)
 
         risk = risk_service.get_summary(event)
                 
         event.risk_score = risk["score"]
         event.verdict = risk["verdict"]
         
-        event.ai_explanation = ai_service.generate_explanation(event)
-        
-        report_service.generate(event)
-        
-        self.analysis_cache[event.filename] = event
-        
+        try:
+            event.ai_explanation = ai_service.generate_explanation(event)
+        except Exception:
+            logger.exception("AI explanation generation failed.")
+            event.ai_explanation = (
+                "AI explanation unavailable. "
+                "Static analysis completed successfully."
+            )
+
+        # Persist the analysis before generating optional reports.
         repository.save(event)
+
+        try:
+            report_service.generate(event)
+        except Exception:
+            logger.exception("PDF report generation failed.")
+
+        self.analysis_cache[event.filename] = event
         
         return event
 

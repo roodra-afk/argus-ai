@@ -1,3 +1,4 @@
+
 import json
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
@@ -92,6 +93,7 @@ def upload_file(
         ),
 
         pe_info=event.pe_info,
+        yara_info=event.yara_info,
         mitre_info=event.mitre_info,
 
         validation_warnings=event.validation_warnings,
@@ -101,9 +103,8 @@ def upload_file(
         ai_explanation=event.ai_explanation
     )
 
-@router.get(
-    "/analysis/history",
-)
+
+@router.get("/analysis/history")
 def analysis_history(
     page: int = Query(1, ge=1),
     limit: int = Query(10, ge=1, le=100),
@@ -152,6 +153,7 @@ def analysis_history(
         "total_pages": total_pages,
     }
 
+
 @router.get("/analysis/stats")
 def analysis_stats(
     db=Depends(get_db),
@@ -159,6 +161,7 @@ def analysis_stats(
     repository = AnalysisRepository(db)
 
     return repository.get_stats()
+
 
 @router.get("/analysis/{sha256}/report")
 def download_report(sha256: str):
@@ -175,6 +178,7 @@ def download_report(sha256: str):
         media_type="application/pdf",
         filename=f"argus-{sha256[:16]}.pdf",
     )
+
 
 @router.get(
     "/analysis/{sha256}",
@@ -211,6 +215,12 @@ def get_analysis_by_sha256(
         pe_info=(
             json.loads(analysis.pe_info)
             if analysis.pe_info
+            else None
+        ),
+
+        yara_info=(
+            json.loads(analysis.yara_info)
+            if analysis.yara_info
             else None
         ),
 

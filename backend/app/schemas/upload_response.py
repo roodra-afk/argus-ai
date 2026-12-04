@@ -1,3 +1,4 @@
+
 from pydantic import BaseModel, Field
 
 
@@ -40,6 +41,27 @@ class MITRETechnique(BaseModel):
     evidence: list[str]
 
 
+class YARAStringMatch(BaseModel):
+    identifier: str
+    offset: int
+    data: str
+
+
+class YARAMatch(BaseModel):
+    rule: str
+    namespace: str
+    tags: list[str] = Field(default_factory=list)
+    meta: dict = Field(default_factory=dict)
+    strings: list[YARAStringMatch] = Field(default_factory=list)
+
+
+class YARAInfo(BaseModel):
+    scanned: bool
+    match_count: int = 0
+    matches: list[YARAMatch] = Field(default_factory=list)
+    error: str | None = None
+
+
 class UploadResponse(BaseModel):
     filename: str
     sha256: str
@@ -57,6 +79,7 @@ class UploadResponse(BaseModel):
     signed: bool | None = None
 
     pe_info: PEInfo | None = None
+    yara_info: YARAInfo | None = None
     mitre_info: list[MITRETechnique] = Field(default_factory=list)
 
     validation_warnings: list[str] | None = None

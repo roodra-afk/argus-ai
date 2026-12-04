@@ -140,3 +140,91 @@ def test_verdict_thresholds():
     assert service.calculate_verdict(10) == "Benign"
     assert service.calculate_verdict(20) == "Suspicious"
     assert service.calculate_verdict(50) == "Malicious"
+
+
+def test_yara_high_severity_increases_risk():
+    service = RiskService()
+    event = make_event(
+        yara_info={
+            "matches": [
+                {
+                    "rule": "Malware_Detection",
+                    "meta": {"severity": "high"},
+                }
+            ]
+        }
+    )
+
+    result = service.get_summary(event)
+
+    assert result["score"] == 20
+    assert result["breakdown"][0]["indicator"] == "YARA rule matches"
+
+
+def test_yara_medium_severity_increases_risk():
+    service = RiskService()
+    event = make_event(
+        yara_info={
+            "matches": [
+                {
+                    "rule": "Suspicious_Behavior",
+                    "meta": {"severity": "medium"},
+                }
+            ]
+        }
+    )
+
+    assert service.calculate_score(event) == 10
+
+
+def test_yara_duplicate_rules_count_once():
+    service = RiskService()
+    event = make_event(
+        yara_info={
+            "matches": [
+                {
+                    "rule": "Same_Rule",
+                    "meta": {"severity": "high"},
+                },
+                {
+                    "rule": "Same_Rule",
+                    "meta": {"severity": "high"},
+                },
+            ]
+        }
+    )
+
+    assert service.calculate_score(event) == 20
+
+
+def test_yara_score_is_capped_at_30():
+    service = RiskService()
+    event = make_event(
+        yara_info={
+            "matches": [
+                {
+                    "rule": f"Rule_{index}",
+                    "meta": {"severity": "critical"},
+                }
+                for index in range(5)
+            ]
+        }
+    )
+
+    assert service.calculate_score(event) == 30
+
+
+def test_malformed_yara_data_does_not_crash():
+    service = RiskService()
+    event = make_event(
+        yara_info={
+            "matches": [
+                None,
+                {"rule": None, "meta": {}},
+                {"rule": "Invalid_Meta", "meta": None},
+                {"rule": "Unknown_Severity", "meta": {"severity": "unknown"}},
+            ]
+        }
+    )
+
+    assert service.calculate_score(event) == 0

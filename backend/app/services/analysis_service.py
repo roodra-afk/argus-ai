@@ -6,6 +6,7 @@ from app.services.mitre_service import mitre_service
 from app.services.virustotal_service import virustotal_service
 from app.services.signature_service import signature_service
 from app.services.risk_service import risk_service
+from app.services.yara_service import yara_service
 from app.services.entropy_service import entropy_service
 from app.services.string_service import string_service
 from app.services.pe_service import pe_service
@@ -170,6 +171,20 @@ class AnalysisService:
             finally:
                 file.file.seek(0)
 
+        try:
+            file.file.seek(0)
+            file_data = file.file.read()
+            event.yara_info = yara_service.scan_bytes(file_data)
+        except Exception:
+            logger.exception("YARA analysis failed.")
+            event.yara_info = {
+                "scanned": False,
+                "matches": [],
+                "error": "YARA analysis could not be completed.",
+            }
+        finally:
+            file.file.seek(0)
+
         risk = risk_service.get_summary(event)
                 
         event.risk_score = risk["score"]
@@ -239,6 +254,12 @@ class AnalysisService:
         event.pe_info = (
             json.loads(analysis.pe_info)
             if analysis.pe_info
+            else None
+        )
+
+        event.yara_info = (
+            json.loads(analysis.yara_info)
+            if analysis.yara_info
             else None
         )
         
@@ -317,6 +338,12 @@ class AnalysisService:
         event.pe_info = (
             json.loads(analysis.pe_info)
             if analysis.pe_info
+            else None
+        )
+
+        event.yara_info = (
+            json.loads(analysis.yara_info)
+            if analysis.yara_info
             else None
         )
 

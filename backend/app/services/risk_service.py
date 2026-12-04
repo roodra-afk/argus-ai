@@ -132,7 +132,64 @@ class RiskService:
                 "rwx",
             )
 
-        # 7. VirusTotal detections
+        # 7. YARA rule matches
+        yara_info = getattr(event, "yara_info", None) or {}
+        yara_matches = yara_info.get("matches") or []
+
+        severity_points = {
+            "critical": 30,
+            "high": 20,
+            "medium": 10,
+            "low": 5,
+        }
+
+        yara_evidence = []
+        seen_rules = set()
+        yara_points = 0
+
+        for match in yara_matches:
+            if not isinstance(match, dict):
+                continue
+
+            rule_name = match.get("rule")
+
+            if not isinstance(rule_name, str) or not rule_name:
+                continue
+
+            if rule_name in seen_rules:
+                continue
+
+            seen_rules.add(rule_name)
+
+            metadata = match.get("meta") or {}
+            if not isinstance(metadata, dict):
+                metadata = {}
+
+            severity = metadata.get("severity", "unknown")
+
+            if not isinstance(severity, str):
+                severity = "unknown"
+
+            points = severity_points.get(severity.lower(), 0)
+
+            if points:
+                yara_points += points
+                yara_evidence.append({
+                    "rule": rule_name,
+                    "severity": severity,
+                    "points": points,
+                    "category": metadata.get("category", "unknown"),
+                })
+
+        if yara_points:
+            add_finding(
+                "YARA rule matches",
+                min(yara_points, 30),
+                yara_evidence,
+                "yara",
+            )
+
+        # 8. VirusTotal detections
         vt_info = getattr(event, "virustotal_info", None) or {}
         detections = vt_info.get("detections") or 0
 

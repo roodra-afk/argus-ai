@@ -39,6 +39,11 @@ class AnalysisRepository:
                 if event.pe_info
                 else None
             ),
+            yara_info=(
+                json.dumps(event.yara_info)
+                if event.yara_info
+                else None
+            ),
             mitre_info=(
                 json.dumps(event.mitre_info)
                 if event.mitre_info

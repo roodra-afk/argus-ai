@@ -55,6 +55,11 @@ class Analysis(Base):
         nullable=True,
     )
 
+    yara_info: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
     mitre_info: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,

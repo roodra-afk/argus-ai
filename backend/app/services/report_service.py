@@ -1,3 +1,4 @@
+
 from xml.sax.saxutils import escape
 from datetime import datetime
 from pathlib import Path
@@ -48,6 +49,96 @@ class ReportService:
                 styles["BodyText"]
             )
         )
+
+    def add_yara_section(self, story, styles, event):
+        self.add_heading(
+            story,
+            styles,
+            "YARA Analysis"
+        )
+
+        yara_info = getattr(event, "yara_info", None) or {}
+
+        if not yara_info.get("scanned", False):
+            self.add_field(
+                story,
+                styles,
+                "Status",
+                yara_info.get("error") or "YARA scan unavailable"
+            )
+            return
+
+        matches = yara_info.get("matches") or []
+
+        self.add_field(
+            story,
+            styles,
+            "Status",
+            "Scan completed"
+        )
+
+        self.add_field(
+            story,
+            styles,
+            "Rules Matched",
+            len(matches)
+        )
+
+        if not matches:
+            self.add_field(
+                story,
+                styles,
+                "Result",
+                "No YARA rules matched this file."
+            )
+            return
+
+        for index, match in enumerate(matches, start=1):
+            metadata = match.get("meta") or {}
+
+            self.add_field(
+                story,
+                styles,
+                f"Match {index}",
+                match.get("rule", "Unknown rule")
+            )
+
+            self.add_field(
+                story,
+                styles,
+                "Severity",
+                metadata.get("severity", "Unknown")
+            )
+
+            self.add_field(
+                story,
+                styles,
+                "Category",
+                metadata.get("category", "Unknown")
+            )
+
+            self.add_field(
+                story,
+                styles,
+                "Description",
+                metadata.get("description", "Not provided")
+            )
+
+            matched_strings = match.get("strings") or []
+
+            if matched_strings:
+                evidence = [
+                    f"{item.get('identifier', 'Unknown')} "
+                    f"at offset {item.get('offset', 'Unknown')}"
+                    for item in matched_strings
+                ]
+
+                self.add_field(
+                    story,
+                    styles,
+                    "Matched Evidence",
+                    "; ".join(evidence)
+                )
 
     def generate(self, event):
         styles = getSampleStyleSheet()
@@ -164,6 +255,12 @@ class ReportService:
                 "Entry Point",
                 event.pe_info["entry_point"]
             )
+
+        self.add_yara_section(
+            story,
+            styles,
+            event
+        )
 
         self.add_heading(
             story,

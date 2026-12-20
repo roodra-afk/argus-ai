@@ -44,6 +44,12 @@ class AnalysisRepository:
                 if event.yara_info
                 else None
             ),
+            fuzzy_hash=event.fuzzy_hash,
+            similarity_info=(
+                json.dumps(event.similarity_info)
+                if event.similarity_info
+                else None
+            ),
             mitre_info=(
                 json.dumps(event.mitre_info)
                 if event.mitre_info
@@ -88,8 +94,20 @@ class AnalysisRepository:
             .where(Analysis.filename == filename)
             .order_by(Analysis.created_at.desc())
         )
-    
+
         return self.db.execute(statement).scalars().first()
+
+    def list_with_fuzzy_hash(self, exclude_sha256=None):
+        statement = select(Analysis).where(
+            Analysis.fuzzy_hash.is_not(None)
+        )
+
+        if exclude_sha256:
+            statement = statement.where(
+                Analysis.sha256 != exclude_sha256
+            )
+
+        return self.db.execute(statement).scalars().all()
 
     def list_recent(
         self,
@@ -100,60 +118,60 @@ class AnalysisRepository:
         sort="newest",
     ):
         statement = select(Analysis)
-    
+
         if search:
             search_pattern = f"%{search.lower()}%"
-    
+
             statement = statement.where(
                 func.lower(Analysis.filename).like(search_pattern)
                 | func.lower(Analysis.sha256).like(search_pattern)
             )
-    
+
         if verdict and verdict != "All":
             statement = statement.where(
                 Analysis.verdict == verdict
             )
-    
+
         if sort == "oldest":
             statement = statement.order_by(
                 asc(Analysis.created_at)
             )
-    
+
         elif sort == "highest-risk":
             statement = statement.order_by(
                 desc(Analysis.risk_score)
             )
-    
+
         elif sort == "lowest-risk":
             statement = statement.order_by(
                 asc(Analysis.risk_score)
             )
-    
+
         else:
             statement = statement.order_by(
                 desc(Analysis.created_at)
             )
-    
+
         count_statement = select(
             func.count()
         ).select_from(
             statement.subquery()
         )
-    
+
         total = self.db.scalar(count_statement) or 0
-    
+
         offset = (page - 1) * limit
-    
+
         statement = (
             statement
             .offset(offset)
             .limit(limit)
         )
-    
+
         analyses = self.db.execute(
             statement
         ).scalars().all()
-    
+
         return {
             "items": analyses,
             "total": total,
@@ -163,26 +181,26 @@ class AnalysisRepository:
         total = self.db.scalar(
             select(func.count(Analysis.id))
         )
-    
+
         malicious = self.db.scalar(
             select(func.count(Analysis.id))
             .where(Analysis.verdict == "Malicious")
         )
-    
+
         suspicious = self.db.scalar(
             select(func.count(Analysis.id))
             .where(Analysis.verdict == "Suspicious")
         )
-    
+
         benign = self.db.scalar(
             select(func.count(Analysis.id))
             .where(Analysis.verdict == "Benign")
         )
-    
+
         average_risk = self.db.scalar(
             select(func.avg(Analysis.risk_score))
         )
-    
+
         return {
             "total": total or 0,
             "malicious": malicious or 0,

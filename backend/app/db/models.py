@@ -60,6 +60,17 @@ class Analysis(Base):
         nullable=True,
     )
 
+    fuzzy_hash: Mapped[str | None] = mapped_column(
+        String(70),
+        nullable=True,
+        index=True,
+    )
+
+    similarity_info: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
     mitre_info: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,

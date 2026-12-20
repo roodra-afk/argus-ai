@@ -25,3 +25,8 @@ class SecurityEvent:
         self.signature_info = None
         self.virustotal_info = None
         self.mitre_info = None
+        self.fuzzy_hash = None
+        self.similarity_info = {
+            "available": False,
+            "matches": [],
+        }

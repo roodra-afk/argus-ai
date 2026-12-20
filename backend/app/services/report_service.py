@@ -1,4 +1,3 @@
-
 from xml.sax.saxutils import escape
 from datetime import datetime
 from pathlib import Path
@@ -140,6 +139,112 @@ class ReportService:
                     "; ".join(evidence)
                 )
 
+    def add_similarity_section(self, story, styles, event):
+        self.add_heading(
+            story,
+            styles,
+            "Fuzzy Hash & Similarity Analysis"
+        )
+
+        fuzzy_hash = getattr(event, "fuzzy_hash", None)
+        similarity_info = (
+            getattr(event, "similarity_info", None) or {}
+        )
+
+        if not fuzzy_hash:
+            self.add_field(
+                story,
+                styles,
+                "TLSH Status",
+                "Fuzzy hash unavailable. "
+                "The file may be too small or unsuitable for TLSH."
+            )
+            return
+
+        self.add_field(
+            story,
+            styles,
+            "TLSH Hash",
+            fuzzy_hash
+        )
+
+        if not similarity_info.get("available", False):
+            self.add_field(
+                story,
+                styles,
+                "Similarity Status",
+                similarity_info.get(
+                    "message",
+                    "No similarity comparison available."
+                )
+            )
+            return
+
+        matches = similarity_info.get("matches") or []
+
+        self.add_field(
+            story,
+            styles,
+            "Comparison Status",
+            "Completed"
+        )
+
+        self.add_field(
+            story,
+            styles,
+            "Similar Files Found",
+            len(matches)
+        )
+
+        if not matches:
+            self.add_field(
+                story,
+                styles,
+                "Result",
+                "No previously analyzed files with valid "
+                "fuzzy hashes were found."
+            )
+            return
+
+        for index, match in enumerate(matches, start=1):
+            self.add_field(
+                story,
+                styles,
+                f"Match {index}",
+                match.get("filename", "Unknown")
+            )
+
+            self.add_field(
+                story,
+                styles,
+                "SHA256",
+                match.get("sha256", "Unknown")
+            )
+
+            self.add_field(
+                story,
+                styles,
+                "TLSH Distance",
+                match.get("distance", "Unknown")
+            )
+
+        self.add_field(
+            story,
+            styles,
+            "Interpretation",
+            "Lower TLSH distance indicates greater structural "
+            "similarity. Similarity does not prove that files "
+            "belong to the same malware family."
+        )
+
+        self.add_field(
+            story,
+            styles,
+            "Risk Scoring",
+            "Fuzzy similarity is informational only and does "
+            "not directly affect the risk score or verdict."
+        )
+
     def generate(self, event):
         styles = getSampleStyleSheet()
 
@@ -257,6 +362,12 @@ class ReportService:
             )
 
         self.add_yara_section(
+            story,
+            styles,
+            event
+        )
+
+        self.add_similarity_section(
             story,
             styles,
             event

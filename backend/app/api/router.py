@@ -1,20 +1,16 @@
-
 import json
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 
 from app.core.config import settings
-
 from app.schemas.upload_response import UploadResponse
 from app.schemas.analysis_history import AnalysisHistoryItem
 from app.schemas.chat_request import ChatRequest
 from app.schemas.chat_response import ChatResponse
-
 from app.services.analysis_service import analysis_service
 from app.services.ai_service import ai_service
 from app.services.report_service import report_service
-
 from app.db.database import get_db
 from app.repositories.analysis_repository import AnalysisRepository
 from app.services.upload_validation_service import UploadValidationError
@@ -67,11 +63,8 @@ def upload_file(
     return UploadResponse(
         filename=file.filename,
         sha256=event.sha256,
-
         reused=event.reused,
-
         detected_type=event.detected_type,
-
         risk_score=event.risk_score,
         verdict=event.verdict,
 
@@ -94,6 +87,8 @@ def upload_file(
 
         pe_info=event.pe_info,
         yara_info=event.yara_info,
+        fuzzy_hash=event.fuzzy_hash,
+        similarity_info=event.similarity_info,
         mitre_info=event.mitre_info,
 
         validation_warnings=event.validation_warnings,
@@ -222,6 +217,17 @@ def get_analysis_by_sha256(
             json.loads(analysis.yara_info)
             if analysis.yara_info
             else None
+        ),
+
+        fuzzy_hash=analysis.fuzzy_hash,
+
+        similarity_info=(
+            json.loads(analysis.similarity_info)
+            if analysis.similarity_info
+            else {
+                "available": False,
+                "matches": [],
+            }
         ),
 
         mitre_info=(

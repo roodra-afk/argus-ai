@@ -1,4 +1,3 @@
-
 from pydantic import BaseModel, Field
 
 
@@ -62,6 +61,18 @@ class YARAInfo(BaseModel):
     error: str | None = None
 
 
+class FuzzySimilarityMatch(BaseModel):
+    filename: str
+    sha256: str
+    distance: int
+
+
+class SimilarityInfo(BaseModel):
+    available: bool
+    matches: list[FuzzySimilarityMatch] = Field(default_factory=list)
+    message: str | None = None
+
+
 class UploadResponse(BaseModel):
     filename: str
     sha256: str
@@ -80,6 +91,9 @@ class UploadResponse(BaseModel):
 
     pe_info: PEInfo | None = None
     yara_info: YARAInfo | None = None
+    fuzzy_hash: str | None = None
+    similarity_info: SimilarityInfo | None = None
+
     mitre_info: list[MITRETechnique] = Field(default_factory=list)
 
     validation_warnings: list[str] | None = None

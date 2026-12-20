@@ -42,3 +42,15 @@ def init_db():
             connection.execute(
                 text("ALTER TABLE analyses ADD COLUMN yara_info TEXT")
             )
+
+    if "fuzzy_hash" not in columns:
+        with engine.begin() as connection:
+            connection.execute(
+                text("ALTER TABLE analyses ADD COLUMN fuzzy_hash VARCHAR(70)")
+            )
+
+    if "similarity_info" not in columns:
+        with engine.begin() as connection:
+            connection.execute(
+                text("ALTER TABLE analyses ADD COLUMN similarity_info TEXT")
+            )

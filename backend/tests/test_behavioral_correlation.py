@@ -297,3 +297,81 @@ def test_structured_iocs_are_used_in_network_correlation(service):
     assert "8.8.8.8" in finding["indicators"]
     assert "example.test" in finding["indicators"]
     assert "a" * 64 not in finding["indicators"]
+
+
+@pytest.mark.parametrize(
+    ("technique_id", "name", "expected_category"),
+    [
+        ("T1055", "Process Injection", "process_injection"),
+        ("T1059", "Command and Scripting Interpreter", "execution"),
+        ("T1547.001", "Registry Run Keys / Startup Folder", "persistence"),
+        ("T1053.005", "Scheduled Task", "persistence"),
+        ("T1543.003", "Windows Service", "persistence"),
+        ("T1003.001", "LSASS Memory", "credential_access"),
+    ],
+)
+def test_mitre_technique_ids_map_to_behavior_categories(
+    service, technique_id, name, expected_category
+):
+    result = service.get_mitre_evidence([
+        {"technique": technique_id, "name": name}
+    ])
+
+    assert expected_category in result
+
+
+def test_mitre_does_not_count_as_independent_evidence(service):
+    event = make_event(
+        pe_info={
+            "api_categories": [
+                {
+                    "category": "process_injection",
+                    "apis": ["VirtualAllocEx"],
+                }
+            ]
+        },
+        mitre_info=[
+            {
+                "technique": "T1055",
+                "name": "Process Injection",
+            }
+        ],
+    )
+
+    result = service.get_summary(event)
+
+    assert result["findings"] == []
+
+
+def test_mitre_enriches_finding_without_increasing_confidence(service):
+    event = make_event(
+        pe_info={
+            "api_categories": [
+                {
+                    "category": "process_injection",
+                    "apis": ["VirtualAllocEx"],
+                }
+            ]
+        },
+        string_info={
+            "suspicious_findings": [
+                {
+                    "category": "process_injection",
+                    "indicators": ["WriteProcessMemory"],
+                }
+            ]
+        },
+        mitre_info=[
+            {
+                "technique": "T1055",
+                "name": "Process Injection",
+            }
+        ],
+    )
+
+    result = service.get_summary(event)
+    finding = result["findings"][0]
+
+    assert finding["confidence"] == "Medium"
+    assert finding["sources"] == ["pe", "strings"]
+    assert "T1055: Process Injection" in finding["indicators"]

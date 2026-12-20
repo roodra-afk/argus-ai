@@ -1,52 +1,32 @@
 MITRE_MAPPING = {
-    "CreateRemoteThread": {
-        "technique": "T1055",
+    "T1055": {
         "name": "Process Injection",
-        "confidence": "High"
+        "tactics": ["Defense Evasion", "Privilege Escalation"],
+        "reference": "https://attack.mitre.org/techniques/T1055/",
     },
-    "WriteProcessMemory": {
-        "technique": "T1055",
-        "name": "Process Injection",
-        "confidence": "High"
+    "T1059": {
+        "name": "Command and Scripting Interpreter",
+        "tactics": ["Execution"],
+        "reference": "https://attack.mitre.org/techniques/T1059/",
     },
-    "VirtualAllocEx": {
-        "technique": "T1055",
-        "name": "Process Injection",
-        "confidence": "High"
+    "T1547.001": {
+        "name": "Registry Run Keys / Startup Folder",
+        "tactics": ["Persistence", "Privilege Escalation"],
+        "reference": "https://attack.mitre.org/techniques/T1547/001/",
     },
-    "VirtualProtect": {
-        "technique": "T1620",
-        "name": "Reflective Code Loading",
-        "confidence": "Medium"
+    "T1053.005": {
+        "name": "Scheduled Task",
+        "tactics": ["Execution", "Persistence", "Privilege Escalation"],
+        "reference": "https://attack.mitre.org/techniques/T1053/005/",
     },
-    "LoadLibraryA": {
-        "technique": "T1106",
-        "name": "Native API",
-        "confidence": "Low"
+    "T1543.003": {
+        "name": "Windows Service",
+        "tactics": ["Persistence", "Privilege Escalation"],
+        "reference": "https://attack.mitre.org/techniques/T1543/003/",
     },
-    "LoadLibraryW": {
-        "technique": "T1106",
-        "name": "Native API",
-        "confidence": "Low"
+    "T1003.001": {
+        "name": "LSASS Memory",
+        "tactics": ["Credential Access"],
+        "reference": "https://attack.mitre.org/techniques/T1003/001/",
     },
-    "GetProcAddress": {
-        "technique": "T1106",
-        "name": "Native API",
-        "confidence": "Low"
-    },
-    "ShellExecuteA": {
-        "technique": "T1204",
-        "name": "User Execution",
-        "confidence": "Low"
-    },
-    "ShellExecuteW": {
-        "technique": "T1204",
-        "name": "User Execution",
-        "confidence": "Low"
-    },
-    "WinExec": {
-        "technique": "T1204",
-        "name": "User Execution",
-        "confidence": "Medium"
-    }
 }

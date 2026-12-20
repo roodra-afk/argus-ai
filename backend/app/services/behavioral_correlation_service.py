@@ -197,6 +197,15 @@ class BehavioralCorrelationService:
         if not isinstance(mitre_info, list):
             return evidence
 
+        technique_categories = {
+            "T1055": "process_injection",
+            "T1059": "execution",
+            "T1547.001": "persistence",
+            "T1053.005": "persistence",
+            "T1543.003": "persistence",
+            "T1003.001": "credential_access",
+        }
+
         for technique in mitre_info:
             if not isinstance(technique, dict):
                 continue
@@ -213,22 +222,24 @@ class BehavioralCorrelationService:
                 else name
             )
 
-            name_lower = name.lower()
+            category = technique_categories.get(technique_id)
 
-            if "process injection" in name_lower:
-                category = "process_injection"
-            elif "credential" in name_lower:
-                category = "credential_access"
-            elif "persistence" in name_lower:
-                category = "persistence"
-            elif "execution" in name_lower:
-                category = "execution"
-            elif "evasion" in name_lower:
-                category = "evasion"
-            else:
-                continue
+            if category is None:
+                name_lower = name.lower()
 
-            evidence.setdefault(category, []).append(label)
+                if "process injection" in name_lower:
+                    category = "process_injection"
+                elif "credential" in name_lower:
+                    category = "credential_access"
+                elif "persistence" in name_lower:
+                    category = "persistence"
+                elif "execution" in name_lower:
+                    category = "execution"
+                elif "evasion" in name_lower:
+                    category = "evasion"
+
+            if category:
+                evidence.setdefault(category, []).append(label)
 
         return evidence
 
@@ -253,14 +264,13 @@ class BehavioralCorrelationService:
             "pe": pe_evidence,
             "strings": string_evidence,
             "yara": yara_evidence,
-            "mitre": mitre_evidence,
         }
 
         findings = []
 
         for category, behavior in self.BEHAVIORS.items():
             matched_sources = []
-            indicators = []
+            indicators = list(mitre_evidence.get(category) or [])
 
             for source_name, source_evidence in sources.items():
                 matches = source_evidence.get(category) or []
@@ -295,7 +305,7 @@ class BehavioralCorrelationService:
         return {
             "findings": findings,
             "total": len(findings),
-            "sources_analyzed": list(sources.keys()),
+            "sources_analyzed": list(sources.keys()) + ["mitre"],
         }
 
 

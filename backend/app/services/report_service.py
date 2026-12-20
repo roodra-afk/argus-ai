@@ -578,9 +578,46 @@ class ReportService:
             for technique in event.mitre_info:
                 self.add_field(
                     story, styles,
-                    technique["technique"],
-                    technique["name"]
+                    technique.get("technique", "Technique"),
+                    technique.get("name", "Unknown")
                 )
+
+                tactics = technique.get("tactics") or []
+                if tactics:
+                    self.add_field(
+                        story, styles, "Tactics",
+                        ", ".join(tactics)
+                    )
+
+                self.add_field(
+                    story, styles, "Assessment",
+                    technique.get("assessment", "Potential")
+                )
+                self.add_field(
+                    story, styles, "Confidence",
+                    technique.get("confidence", "Unknown")
+                )
+
+                evidence = technique.get("evidence") or []
+                if evidence:
+                    self.add_field(
+                        story, styles, "Evidence",
+                        ", ".join(evidence)
+                    )
+
+                evidence_sources = technique.get("evidence_sources") or []
+                if evidence_sources:
+                    self.add_field(
+                        story, styles, "Evidence Sources",
+                        ", ".join(evidence_sources)
+                    )
+
+                reference = technique.get("reference")
+                if reference:
+                    self.add_field(
+                        story, styles, "ATT&CK Reference",
+                        reference
+                    )
         else:
             self.add_field(
                 story, styles, "Techniques",

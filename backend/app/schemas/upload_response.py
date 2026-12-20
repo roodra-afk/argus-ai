@@ -42,8 +42,12 @@ class PEInfo(BaseModel):
 class MITRETechnique(BaseModel):
     technique: str
     name: str
+    tactics: list[str] = Field(default_factory=list)
     confidence: str
-    evidence: list[str]
+    assessment: str = "Potential"
+    evidence: list[str] = Field(default_factory=list)
+    evidence_sources: list[str] = Field(default_factory=list)
+    reference: str | None = None
 
 
 class YARAStringMatch(BaseModel):

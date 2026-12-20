@@ -226,7 +226,7 @@ class AnalysisService:
                 pe = pe_service.load_pe(file)
                 event.pe_info = pe_service.get_summary(pe)
                 event.signature_info = signature_service.get_summary(pe)
-                event.mitre_info = mitre_service.get_summary(pe)
+                event.mitre_info = mitre_service.get_summary(pe, event.string_info)
             except Exception:
                 logger.exception("PE analysis failed.")
                 event.pe_info = None

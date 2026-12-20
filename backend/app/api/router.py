@@ -89,6 +89,7 @@ def upload_file(
         yara_info=event.yara_info,
         fuzzy_hash=event.fuzzy_hash,
         similarity_info=event.similarity_info,
+        behavioral_findings=event.behavioral_findings,
         mitre_info=event.mitre_info,
 
         validation_warnings=event.validation_warnings,
@@ -228,6 +229,12 @@ def get_analysis_by_sha256(
                 "available": False,
                 "matches": [],
             }
+        ),
+
+        behavioral_findings=(
+            json.loads(analysis.behavioral_findings)
+            if analysis.behavioral_findings
+            else []
         ),
 
         mitre_info=(

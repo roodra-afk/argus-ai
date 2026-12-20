@@ -30,3 +30,4 @@ class SecurityEvent:
             "available": False,
             "matches": [],
         }
+        self.behavioral_findings = []

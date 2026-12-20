@@ -50,6 +50,11 @@ class AnalysisRepository:
                 if event.similarity_info
                 else None
             ),
+            behavioral_findings=(
+                json.dumps(event.behavioral_findings)
+                if event.behavioral_findings
+                else None
+            ),
             mitre_info=(
                 json.dumps(event.mitre_info)
                 if event.mitre_info

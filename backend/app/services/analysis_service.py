@@ -15,6 +15,7 @@ from app.services.entropy_service import entropy_service
 from app.services.string_service import string_service
 from app.services.pe_service import pe_service
 from app.services.fuzzy_hash_service import fuzzy_hash_service
+from app.services.behavioral_correlation_service import behavioral_correlation_service
 from app.core.executable_extensions import EXECUTABLE_EXTENSIONS
 from app.core.mime_types import EXPECTED_MIME_TYPES
 from app.core.file_types import EXPECTED_EXTENSIONS
@@ -261,6 +262,10 @@ class AnalysisService:
                 "message": "Fuzzy hash analysis could not be completed."
             }
 
+        event.behavioral_findings = (
+            behavioral_correlation_service.get_summary(event)["findings"]
+        )
+
         risk = risk_service.get_summary(event)
 
         event.risk_score = risk["score"]
@@ -348,6 +353,12 @@ class AnalysisService:
                 "available": False,
                 "matches": [],
             }
+        )
+
+        event.behavioral_findings = (
+            json.loads(analysis.behavioral_findings)
+            if analysis.behavioral_findings
+            else []
         )
 
         event.mitre_info = (
@@ -443,6 +454,12 @@ class AnalysisService:
                 "available": False,
                 "matches": [],
             }
+        )
+
+        event.behavioral_findings = (
+            json.loads(analysis.behavioral_findings)
+            if analysis.behavioral_findings
+            else []
         )
 
         event.mitre_info = (

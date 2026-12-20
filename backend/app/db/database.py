@@ -54,3 +54,12 @@ def init_db():
             connection.execute(
                 text("ALTER TABLE analyses ADD COLUMN similarity_info TEXT")
             )
+
+    if "behavioral_findings" not in columns:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "ALTER TABLE analyses "
+                    "ADD COLUMN behavioral_findings TEXT"
+                )
+            )

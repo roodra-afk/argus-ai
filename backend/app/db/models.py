@@ -71,6 +71,11 @@ class Analysis(Base):
         nullable=True,
     )
 
+    behavioral_findings: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
     mitre_info: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,

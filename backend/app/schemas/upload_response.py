@@ -1,4 +1,3 @@
-
 from pydantic import BaseModel, Field
 
 
@@ -80,6 +79,16 @@ class SimilarityInfo(BaseModel):
     message: str | None = None
 
 
+class BehavioralFinding(BaseModel):
+    category: str
+    name: str
+    severity: str
+    confidence: str
+    sources: list[str] = Field(default_factory=list)
+    indicators: list[str] = Field(default_factory=list)
+    description: str
+
+
 class UploadResponse(BaseModel):
     filename: str
     sha256: str
@@ -100,6 +109,10 @@ class UploadResponse(BaseModel):
     yara_info: YARAInfo | None = None
     fuzzy_hash: str | None = None
     similarity_info: SimilarityInfo | None = None
+
+    behavioral_findings: list[BehavioralFinding] = Field(
+        default_factory=list
+    )
 
     mitre_info: list[MITRETechnique] = Field(default_factory=list)
 

@@ -287,6 +287,80 @@ class ReportService:
             "investigation leads, not proof of malicious behavior."
         )
 
+    def add_behavioral_section(self, story, styles, event):
+        self.add_heading(
+            story,
+            styles,
+            "Behavioral Correlation Analysis"
+        )
+
+        findings = (
+            getattr(event, "behavioral_findings", None) or []
+        )
+
+        self.add_field(
+            story, styles, "Correlated Behaviors", len(findings)
+        )
+
+        if not findings:
+            self.add_field(
+                story, styles, "Result",
+                "No correlated behavioral findings detected. "
+                "Findings require indicators from at least two "
+                "analysis sources."
+            )
+            return
+
+        for index, finding in enumerate(findings, start=1):
+            if not isinstance(finding, dict):
+                continue
+
+            self.add_field(
+                story, styles, f"Finding {index}",
+                finding.get("name", "Unknown behavior")
+            )
+
+            self.add_field(
+                story, styles, "Category",
+                finding.get("category", "Unknown")
+            )
+
+            self.add_field(
+                story, styles, "Severity",
+                finding.get("severity", "Unknown")
+            )
+
+            self.add_field(
+                story, styles, "Confidence",
+                finding.get("confidence", "Unknown")
+            )
+
+            sources = finding.get("sources") or []
+            self.add_field(
+                story, styles, "Evidence Sources",
+                ", ".join(str(source) for source in sources)
+                if sources else "None listed"
+            )
+
+            indicators = finding.get("indicators") or []
+            self.add_field(
+                story, styles, "Matched Indicators",
+                "; ".join(str(item) for item in indicators)
+                if indicators else "None listed"
+            )
+
+            self.add_field(
+                story, styles, "Explanation",
+                finding.get("description", "Not provided")
+            )
+
+        self.add_field(
+            story, styles, "Interpretation",
+            "Correlated findings combine indicators from multiple "
+            "analysis modules. They suggest possible behavior but "
+            "do not prove that the behavior was executed."
+        )
+
     def generate(self, event):
         styles = getSampleStyleSheet()
 
@@ -340,6 +414,7 @@ class ReportService:
         self.add_yara_section(story, styles, event)
         self.add_similarity_section(story, styles, event)
         self.add_string_analysis_section(story, styles, event)
+        self.add_behavioral_section(story, styles, event)
 
         self.add_heading(story, styles, "VirusTotal")
 

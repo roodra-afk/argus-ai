@@ -36,6 +36,7 @@ def client():
     app.dependency_overrides[get_db] = override_get_db
 
     with TestClient(app) as test_client:
+        test_client.db_session_factory = TestingSessionLocal
         yield test_client
 
     app.dependency_overrides.clear()
@@ -104,3 +105,40 @@ def test_unknown_analysis_returns_404(client):
     response = client.get(f"/api/v1/analysis/{'a' * 64}")
 
     assert response.status_code == 404
+
+
+
+def test_analysis_detail_returns_behavioral_findings(client):
+    findings = [
+        {
+            "category": "process_injection",
+            "name": "Process Injection",
+            "severity": "high",
+            "confidence": "Medium",
+            "sources": ["pe", "strings"],
+            "indicators": [
+                "WriteProcessMemory",
+                "CreateRemoteThread",
+            ],
+            "description": "Evidence suggests possible process injection.",
+        }
+    ]
+
+    with client.db_session_factory() as db:
+        analysis = Analysis(
+            filename="sample.exe",
+            sha256="b" * 64,
+            source="upload",
+            file_size=1024,
+            detected_type="Windows Executable",
+            risk_score=60,
+            verdict="Malicious",
+            behavioral_findings=__import__("json").dumps(findings),
+        )
+        db.add(analysis)
+        db.commit()
+
+    response = client.get(f"/api/v1/analysis/{'b' * 64}")
+
+    assert response.status_code == 200
+    assert response.json()["behavioral_findings"] == findings

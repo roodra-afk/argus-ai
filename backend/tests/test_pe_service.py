@@ -1,3 +1,4 @@
+
 from types import SimpleNamespace
 
 from app.services.pe_service import pe_service
@@ -78,3 +79,40 @@ def test_section_permissions():
         "write": True,
         "execute": True,
     }
+
+
+def test_import_classification():
+    imports = [
+        SimpleNamespace(name=b"WriteProcessMemory", ordinal=None),
+        SimpleNamespace(name=b"CreateRemoteThread", ordinal=None),
+        SimpleNamespace(name=b"LoadLibraryA", ordinal=None),
+    ]
+
+    pe = SimpleNamespace(
+        DIRECTORY_ENTRY_IMPORT=[
+            SimpleNamespace(
+                dll=b"KERNEL32.dll",
+                imports=imports
+            )
+        ]
+    )
+
+    result = pe_service.get_import_classifications(pe)
+
+    categories = {
+        item["category"]: item["apis"]
+        for item in result
+    }
+
+    assert "process_injection" in categories
+    assert "dynamic_loading" in categories
+    assert "WriteProcessMemory" in categories["process_injection"]
+    assert "LoadLibraryA" in categories["dynamic_loading"]
+
+
+def test_import_classification_without_imports():
+    pe = SimpleNamespace(DIRECTORY_ENTRY_IMPORT=[])
+
+    result = pe_service.get_import_classifications(pe)
+
+    assert result == []

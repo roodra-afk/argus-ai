@@ -1,3 +1,4 @@
+
 from pydantic import BaseModel, Field
 
 
@@ -23,6 +24,11 @@ class PackerInfo(BaseModel):
     reasons: list[str]
 
 
+class APIClassification(BaseModel):
+    category: str
+    apis: list[str] = Field(default_factory=list)
+
+
 class PEInfo(BaseModel):
     architecture: str
     section_count: int
@@ -30,6 +36,7 @@ class PEInfo(BaseModel):
     entry_point: str
     dlls: list[str]
     suspicious_apis: list[str]
+    api_categories: list[APIClassification] = Field(default_factory=list)
     packer: PackerInfo
 
 

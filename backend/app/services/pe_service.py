@@ -1,8 +1,10 @@
+
 import pefile
 
 from app.core.suspicious_sections import SUSPICIOUS_SECTIONS
 from app.core.suspicious_apis import SUSPICIOUS_APIS
 from app.core.packer_signatures import PACKER_SIGNATURES
+from app.core.api_categories import API_CATEGORIES
 
 
 MACHINE_TYPES = {
@@ -41,6 +43,7 @@ class PEService:
             "entry_point": self.get_entry_point(pe),
             "dlls": self.get_imported_dlls(pe),
             "suspicious_apis": self.get_suspicious_apis(pe),
+            "api_categories": self.get_import_classifications(pe),
             "packer": self.detect_packer(pe)
         }
 
@@ -83,10 +86,38 @@ class PEService:
 
         suspicious = {
             api for api in imported_apis
-            if api in SUSPICIOUS_APIS
+            if api.lower() in {
+                item.lower() for item in SUSPICIOUS_APIS
+            }
         }
 
-        return sorted(suspicious)
+        return sorted(suspicious, key=str.lower)
+
+    def get_import_classifications(self, pe):
+        imported_apis = {
+            api.lower(): api
+            for api in self.get_imported_apis(pe)
+        }
+
+        classifications = []
+
+        for category, indicators in API_CATEGORIES.items():
+            matched = sorted(
+                {
+                    imported_apis[api.lower()]
+                    for api in indicators
+                    if api.lower() in imported_apis
+                },
+                key=str.lower
+            )
+
+            if matched:
+                classifications.append({
+                    "category": category,
+                    "apis": matched,
+                })
+
+        return classifications
 
     def get_section_name(self, section):
         return self.decode_name(section.Name).strip()
@@ -140,7 +171,6 @@ class PEService:
             entropy = self.calculate_entropy(section)
             permissions = self.get_permissions(section)
 
-            # Match both dotted and non-dotted packer signatures.
             packer = (
                 PACKER_SIGNATURES.get(name)
                 or PACKER_SIGNATURES.get(normalized_name)
@@ -161,7 +191,6 @@ class PEService:
 
         imports = self.get_imported_apis(pe)
 
-        # A small import table alone is not sufficient evidence of packing.
         return {
             "detected": bool(reasons),
             "reason_count": len(reasons),

@@ -90,6 +90,7 @@ def upload_file(
         fuzzy_hash=event.fuzzy_hash,
         similarity_info=event.similarity_info,
         behavioral_findings=event.behavioral_findings,
+        threat_intel_info=event.threat_intel_info,
         mitre_info=event.mitre_info,
 
         validation_warnings=event.validation_warnings,
@@ -235,6 +236,16 @@ def get_analysis_by_sha256(
             json.loads(analysis.behavioral_findings)
             if analysis.behavioral_findings
             else []
+        ),
+
+        threat_intel_info=(
+            json.loads(analysis.threat_intel_info)
+            if analysis.threat_intel_info
+            else {
+                "enabled": False,
+                "providers": {},
+                "results": [],
+            }
         ),
 
         mitre_info=(

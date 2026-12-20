@@ -263,3 +263,37 @@ def test_duplicate_indicators_are_removed(service):
     finding = result["findings"][0]
 
     assert finding["indicators"].count("VirtualAllocEx") == 1
+
+
+def test_structured_iocs_are_used_in_network_correlation(service):
+    event = make_event(
+        pe_info={
+            "api_categories": [
+                {
+                    "category": "network_communication",
+                    "apis": ["InternetOpenUrlA"],
+                }
+            ]
+        },
+        string_info={
+            "iocs": [
+                {"type": "url", "value": "https://example.test/payload"},
+                {"type": "ip", "value": "8.8.8.8"},
+                {"type": "domain", "value": "example.test"},
+                {"type": "sha256", "value": "a" * 64},
+            ]
+        },
+    )
+
+    result = service.get_summary(event)
+
+    finding = next(
+        item for item in result["findings"]
+        if item["category"] == "network_communication"
+    )
+
+    assert finding["sources"] == ["pe", "strings"]
+    assert "https://example.test/payload" in finding["indicators"]
+    assert "8.8.8.8" in finding["indicators"]
+    assert "example.test" in finding["indicators"]
+    assert "a" * 64 not in finding["indicators"]

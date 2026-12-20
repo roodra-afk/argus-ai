@@ -84,7 +84,6 @@ class RiskService:
 
         # 4. High entropy
         entropy_info = getattr(event, "entropy_info", None) or {}
-
         entropy = entropy_info.get("entropy", 0)
 
         if isinstance(entropy, (int, float)) and entropy >= 7.2:
@@ -112,7 +111,6 @@ class RiskService:
 
         # 6. RWX section detection
         sections = pe_info.get("sections") or []
-
         rwx_sections = []
 
         for section in sections:
@@ -189,7 +187,7 @@ class RiskService:
                 "yara",
             )
 
-        # 8. VirusTotal detections
+        # 8. VirusTotal file detections
         vt_info = getattr(event, "virustotal_info", None) or {}
         detections = vt_info.get("detections") or 0
 
@@ -215,10 +213,91 @@ class RiskService:
                 "virustotal",
             )
 
+        # 9. Verified threat intelligence
+        threat_info = (
+            getattr(event, "threat_intel_info", None) or {}
+        )
+
+        threat_results = threat_info.get("results") or []
+        threat_evidence = []
+        threat_points = 0
+
+        for result in threat_results:
+            if not isinstance(result, dict):
+                continue
+
+            provider = result.get("provider")
+            indicator = result.get("indicator")
+            indicator_type = result.get("indicator_type")
+
+            if not isinstance(indicator, str) or not indicator:
+                continue
+
+            # AbuseIPDB: require a meaningful reported confidence score.
+            if provider == "AbuseIPDB":
+                confidence_score = result.get(
+                    "abuse_confidence_score", 0
+                )
+
+                if (
+                    isinstance(confidence_score, (int, float))
+                    and not isinstance(confidence_score, bool)
+                    and confidence_score >= 50
+                ):
+                    threat_points += 10
+                    threat_evidence.append({
+                        "provider": provider,
+                        "indicator_type": indicator_type,
+                        "indicator": indicator,
+                        "abuse_confidence_score": confidence_score,
+                    })
+
+            # URLhaus: only count confirmed query matches.
+            elif provider == "URLhaus":
+                query_status = result.get("query_status")
+
+                if query_status != "ok":
+                    continue
+
+                if indicator_type == "url":
+                    threat_points += 10
+                    threat_evidence.append({
+                        "provider": provider,
+                        "indicator_type": indicator_type,
+                        "indicator": indicator,
+                        "query_status": query_status,
+                        "url_status": result.get("url_status"),
+                    })
+
+                elif indicator_type == "domain":
+                    url_count = result.get("url_count", 0)
+
+                    if (
+                        isinstance(url_count, int)
+                        and not isinstance(url_count, bool)
+                        and url_count > 0
+                    ):
+                        threat_points += 10
+                        threat_evidence.append({
+                            "provider": provider,
+                            "indicator_type": indicator_type,
+                            "indicator": indicator,
+                            "query_status": query_status,
+                            "url_count": url_count,
+                        })
+
+        if threat_points:
+            add_finding(
+                "Verified threat intelligence matches",
+                min(threat_points, 20),
+                threat_evidence,
+                "threat_intelligence",
+            )
+
         raw_score = sum(item["points"] for item in breakdown)
         score = min(raw_score, 100)
 
-        # Confidence reflects the number of independent evidence categories.
+        # Confidence reflects the number of evidence categories.
         category_count = len(evidence_categories)
 
         if category_count >= 3:

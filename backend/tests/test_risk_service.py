@@ -9,6 +9,7 @@ def make_event(**overrides):
         "pe_info": None,
         "entropy_info": None,
         "virustotal_info": None,
+        "threat_intel_info": None,
     }
     defaults.update(overrides)
     return SimpleNamespace(**defaults)
@@ -228,3 +229,88 @@ def test_malformed_yara_data_does_not_crash():
     )
 
     assert service.calculate_score(event) == 0
+
+
+def test_abuseipdb_verified_match_increases_risk():
+    service = RiskService()
+    event = make_event(
+        threat_intel_info={
+            "enabled": True,
+            "results": [
+                {
+                    "provider": "AbuseIPDB",
+                    "indicator_type": "ip",
+                    "indicator": "8.8.8.8",
+                    "abuse_confidence_score": 75,
+                }
+            ],
+        }
+    )
+
+    result = service.get_summary(event)
+
+    assert result["score"] == 10
+    assert result["breakdown"][0]["indicator"] == (
+        "Verified threat intelligence matches"
+    )
+
+
+def test_low_abuseipdb_confidence_does_not_increase_risk():
+    service = RiskService()
+    event = make_event(
+        threat_intel_info={
+            "enabled": True,
+            "results": [
+                {
+                    "provider": "AbuseIPDB",
+                    "indicator_type": "ip",
+                    "indicator": "8.8.8.8",
+                    "abuse_confidence_score": 20,
+                }
+            ],
+        }
+    )
+
+    assert service.calculate_score(event) == 0
+
+
+def test_urlhaus_confirmed_match_increases_risk():
+    service = RiskService()
+    event = make_event(
+        threat_intel_info={
+            "enabled": True,
+            "results": [
+                {
+                    "provider": "URLhaus",
+                    "indicator_type": "url",
+                    "indicator": "https://example.com/malware",
+                    "query_status": "ok",
+                }
+            ],
+        }
+    )
+
+    assert service.calculate_score(event) == 10
+
+
+def test_threat_intel_score_is_capped_at_20():
+    service = RiskService()
+    event = make_event(
+        threat_intel_info={
+            "enabled": True,
+            "results": [
+                {
+                    "provider": "AbuseIPDB",
+                    "indicator_type": "ip",
+                    "indicator": f"8.8.8.{index}",
+                    "abuse_confidence_score": 90,
+                }
+                for index in range(5)
+            ],
+        }
+    )
+
+    result = service.get_summary(event)
+
+    assert result["score"] == 20
+    assert result["breakdown"][0]["points"] == 20

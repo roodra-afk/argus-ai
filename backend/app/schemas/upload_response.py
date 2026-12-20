@@ -110,6 +110,8 @@ class UploadResponse(BaseModel):
     fuzzy_hash: str | None = None
     similarity_info: SimilarityInfo | None = None
 
+    threat_intel_info: dict | None = None
+
     behavioral_findings: list[BehavioralFinding] = Field(
         default_factory=list
     )

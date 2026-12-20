@@ -63,3 +63,12 @@ def init_db():
                     "ADD COLUMN behavioral_findings TEXT"
                 )
             )
+
+    if "threat_intel_info" not in columns:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "ALTER TABLE analyses "
+                    "ADD COLUMN threat_intel_info TEXT"
+                )
+            )

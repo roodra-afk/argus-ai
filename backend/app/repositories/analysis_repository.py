@@ -55,6 +55,11 @@ class AnalysisRepository:
                 if event.behavioral_findings
                 else None
             ),
+            threat_intel_info=(
+                json.dumps(event.threat_intel_info)
+                if event.threat_intel_info
+                else None
+            ),
             mitre_info=(
                 json.dumps(event.mitre_info)
                 if event.mitre_info

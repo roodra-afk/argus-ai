@@ -287,6 +287,128 @@ class ReportService:
             "investigation leads, not proof of malicious behavior."
         )
 
+    def add_ioc_section(self, story, styles, event):
+        self.add_heading(story, styles, "IOC Extraction")
+
+        string_info = getattr(event, "string_info", None) or {}
+        file_hashes = string_info.get("file_hashes") or {}
+        iocs = string_info.get("iocs") or []
+
+        for algorithm in ("md5", "sha1", "sha256"):
+            self.add_field(
+                story, styles, algorithm.upper(),
+                file_hashes.get(algorithm, "Unavailable")
+            )
+
+        self.add_field(story, styles, "Total Extracted IOCs", len(iocs))
+
+        if not iocs:
+            self.add_field(
+                story, styles, "Result", "No structured IOCs extracted."
+            )
+            return
+
+        for ioc_type in ("url", "ip", "domain", "md5", "sha1", "sha256"):
+            values = [
+                str(item.get("value"))
+                for item in iocs
+                if isinstance(item, dict)
+                and item.get("type") == ioc_type
+                and item.get("value")
+            ]
+
+            if values:
+                self.add_field(
+                    story, styles, ioc_type.upper(),
+                    "; ".join(values)
+                )
+
+        self.add_field(
+            story, styles, "Interpretation",
+            "Extracted indicators are unverified investigation leads. "
+            "Their presence alone does not establish malicious activity."
+        )
+
+    def add_threat_intel_section(self, story, styles, event):
+        self.add_heading(
+            story, styles, "Threat Intelligence Enrichment"
+        )
+
+        intel = (
+            getattr(event, "threat_intel_info", None) or {}
+        )
+
+        enabled = intel.get("enabled", False)
+        providers = intel.get("providers") or {}
+        results = intel.get("results") or []
+
+        self.add_field(
+            story, styles, "Enrichment Enabled",
+            "Yes" if enabled else "No"
+        )
+
+        for provider, status in providers.items():
+            self.add_field(
+                story, styles, f"{provider} Status", status
+            )
+
+        self.add_field(
+            story, styles, "Provider Matches", len(results)
+        )
+
+        if not results:
+            self.add_field(
+                story, styles, "Result",
+                "No verified threat intelligence matches available."
+            )
+        else:
+            for index, result in enumerate(results, start=1):
+                if not isinstance(result, dict):
+                    continue
+
+                self.add_field(
+                    story, styles, f"Match {index}",
+                    result.get("provider", "Unknown provider")
+                )
+                self.add_field(
+                    story, styles, "Indicator Type",
+                    result.get("indicator_type", "Unknown")
+                )
+                self.add_field(
+                    story, styles, "Indicator",
+                    result.get("indicator", "Unavailable")
+                )
+
+                if result.get("provider") == "AbuseIPDB":
+                    self.add_field(
+                        story, styles, "Abuse Confidence Score",
+                        result.get("abuse_confidence_score", "Unknown")
+                    )
+                    self.add_field(
+                        story, styles, "Total Reports",
+                        result.get("total_reports", "Unknown")
+                    )
+
+                elif result.get("provider") == "URLhaus":
+                    self.add_field(
+                        story, styles, "Query Status",
+                        result.get("query_status", "Unknown")
+                    )
+                    self.add_field(
+                        story, styles, "URL Status",
+                        result.get(
+                            "url_status",
+                            result.get("url_count", "Unknown")
+                        )
+                    )
+
+        self.add_field(
+            story, styles, "Interpretation",
+            "Threat intelligence results reflect external provider "
+            "data at lookup time. A missing match does not establish "
+            "that an indicator is safe."
+        )
+
     def add_behavioral_section(self, story, styles, event):
         self.add_heading(
             story,
@@ -414,6 +536,8 @@ class ReportService:
         self.add_yara_section(story, styles, event)
         self.add_similarity_section(story, styles, event)
         self.add_string_analysis_section(story, styles, event)
+        self.add_ioc_section(story, styles, event)
+        self.add_threat_intel_section(story, styles, event)
         self.add_behavioral_section(story, styles, event)
 
         self.add_heading(story, styles, "VirusTotal")

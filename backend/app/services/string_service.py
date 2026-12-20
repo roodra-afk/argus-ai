@@ -1,5 +1,6 @@
 import re
 import ipaddress
+import hashlib
 
 
 class StringService:
@@ -149,17 +150,72 @@ class StringService:
 
         return findings
 
+    def extract_file_hashes(self, file):
+        data = file.file.read()
+        file.file.seek(0)
+
+        return {
+            "md5": hashlib.md5(data).hexdigest(),
+            "sha1": hashlib.sha1(data).hexdigest(),
+            "sha256": hashlib.sha256(data).hexdigest(),
+        }
+
+    def build_iocs(self, urls, ip_addresses, domains, file_hashes):
+        iocs = []
+
+        for value in urls:
+            iocs.append({
+                "type": "url",
+                "value": value,
+                "source": "static_strings",
+            })
+
+        for value in ip_addresses:
+            iocs.append({
+                "type": "ip",
+                "value": value,
+                "source": "static_strings",
+            })
+
+        for value in domains:
+            iocs.append({
+                "type": "domain",
+                "value": value,
+                "source": "static_strings",
+            })
+
+        for hash_type, value in file_hashes.items():
+            iocs.append({
+                "type": hash_type,
+                "value": value,
+                "source": "analyzed_file",
+            })
+
+        return iocs
+
     def get_summary(self, file):
         strings = self.extract_strings(file)
 
+        urls = self.extract_urls(strings)
+        ip_addresses = self.extract_ip_addresses(strings)
+        domains = self.extract_domains(strings)
+        file_hashes = self.extract_file_hashes(file)
+
         return {
             "strings_count": len(strings),
-            "urls": self.extract_urls(strings),
-            "ip_addresses": self.extract_ip_addresses(strings),
-            "domains": self.extract_domains(strings),
+            "urls": urls,
+            "ip_addresses": ip_addresses,
+            "domains": domains,
             "registry_paths": self.extract_registry_paths(strings),
             "suspicious_findings": self.detect_suspicious_strings(
                 strings
+            ),
+            "file_hashes": file_hashes,
+            "iocs": self.build_iocs(
+                urls,
+                ip_addresses,
+                domains,
+                file_hashes,
             ),
         }
 

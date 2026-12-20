@@ -31,3 +31,4 @@ class SecurityEvent:
             "matches": [],
         }
         self.behavioral_findings = []
+        self.threat_intel_info = {"enabled": False, "providers": {}, "results": []}

@@ -76,6 +76,11 @@ class Analysis(Base):
         nullable=True,
     )
 
+    threat_intel_info: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
     mitre_info: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,

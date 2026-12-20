@@ -88,7 +88,7 @@ class BehavioralCorrelationService:
 
             apis = item.get("apis") or []
 
-            if category and apis:
+            if category and isinstance(apis, list):
                 evidence.setdefault(category, []).extend(
                     api for api in apis if isinstance(api, str)
                 )
@@ -96,9 +96,13 @@ class BehavioralCorrelationService:
         packer = pe_info.get("packer") or {}
 
         if isinstance(packer, dict) and packer.get("detected"):
-            evidence.setdefault("evasion", []).extend(
-                packer.get("reasons") or ["Packer detected"]
-            )
+            reasons = packer.get("reasons") or ["Packer detected"]
+
+            if isinstance(reasons, list):
+                evidence.setdefault("evasion", []).extend(
+                    value for value in reasons
+                    if isinstance(value, str)
+                )
 
         return evidence
 
@@ -118,7 +122,7 @@ class BehavioralCorrelationService:
 
             indicators = item.get("indicators") or []
 
-            if category and indicators:
+            if category and isinstance(indicators, list):
                 evidence.setdefault(category, []).extend(
                     value for value in indicators
                     if isinstance(value, str)
@@ -129,20 +133,33 @@ class BehavioralCorrelationService:
         for field in ("urls", "ip_addresses", "domains"):
             values = string_info.get(field) or []
 
-            network_indicators.extend(
-                value for value in values
-                if isinstance(value, str)
-            )
+            if isinstance(values, list):
+                network_indicators.extend(
+                    value for value in values
+                    if isinstance(value, str)
+                )
+
+        # Also consume the structured IOC representation.
+        for item in string_info.get("iocs") or []:
+            if not isinstance(item, dict):
+                continue
+
+            if item.get("type") in {"url", "ip", "domain"}:
+                value = item.get("value")
+
+                if isinstance(value, str):
+                    network_indicators.append(value)
 
         if network_indicators:
             evidence.setdefault(
                 "network_communication", []
             ).extend(network_indicators)
 
-        if string_info.get("registry_paths"):
+        registry_paths = string_info.get("registry_paths") or []
+
+        if isinstance(registry_paths, list):
             evidence.setdefault("persistence", []).extend(
-                value
-                for value in string_info["registry_paths"]
+                value for value in registry_paths
                 if isinstance(value, str)
             )
 
@@ -254,7 +271,6 @@ class BehavioralCorrelationService:
                 matched_sources.append(source_name)
                 indicators.extend(matches)
 
-            # Require evidence from at least two independent sources.
             if len(matched_sources) < 2:
                 continue
 

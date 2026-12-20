@@ -1,3 +1,4 @@
+import hashlib
 from io import BytesIO
 from types import SimpleNamespace
 
@@ -116,3 +117,54 @@ def test_get_summary():
     assert "registry_paths" in result
     assert "suspicious_findings" in result
     assert result["strings_count"] > 0
+
+
+def test_extract_file_hashes():
+    service = StringService()
+    data = b"Argus AI IOC test"
+    file = make_file(data)
+
+    result = service.extract_file_hashes(file)
+
+    assert result["md5"] == hashlib.md5(data).hexdigest()
+    assert result["sha1"] == hashlib.sha1(data).hexdigest()
+    assert result["sha256"] == hashlib.sha256(data).hexdigest()
+    assert file.file.tell() == 0
+
+
+def test_build_iocs():
+    service = StringService()
+
+    result = service.build_iocs(
+        urls=["https://malware.example/test"],
+        ip_addresses=["8.8.8.8"],
+        domains=["malware.example"],
+        file_hashes={"sha256": "a" * 64},
+    )
+
+    assert len(result) == 4
+    assert result[0]["type"] == "url"
+    assert result[1]["type"] == "ip"
+    assert result[2]["type"] == "domain"
+    assert result[3]["type"] == "sha256"
+
+
+def test_get_summary_includes_iocs_and_file_hashes():
+    service = StringService()
+    file = make_file(
+        b"https://malware.example/test "
+        b"8.8.8.8 "
+        b"malware.example "
+        b"VirtualAllocEx"
+    )
+
+    result = service.get_summary(file)
+
+    assert len(result["file_hashes"]["md5"]) == 32
+    assert len(result["file_hashes"]["sha1"]) == 40
+    assert len(result["file_hashes"]["sha256"]) == 64
+
+    ioc_types = {item["type"] for item in result["iocs"]}
+
+    assert {"url", "ip", "domain", "md5", "sha1", "sha256"} <= ioc_types
+    assert file.file.tell() == 0

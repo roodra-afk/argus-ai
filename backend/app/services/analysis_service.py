@@ -16,6 +16,7 @@ from app.services.string_service import string_service
 from app.services.pe_service import pe_service
 from app.services.fuzzy_hash_service import fuzzy_hash_service
 from app.services.behavioral_correlation_service import behavioral_correlation_service
+from app.services.threat_intel_service import threat_intel_service
 from app.core.executable_extensions import EXECUTABLE_EXTENSIONS
 from app.core.mime_types import EXPECTED_MIME_TYPES
 from app.core.file_types import EXPECTED_EXTENSIONS
@@ -205,6 +206,19 @@ class AnalysisService:
         self.validate_file(event)
 
         event.string_info = string_service.get_summary(file)
+
+        try:
+            event.threat_intel_info = threat_intel_service.enrich(
+                event.string_info
+            )
+        except Exception:
+            logger.exception("Threat intelligence enrichment failed.")
+            event.threat_intel_info = {
+                "enabled": threat_intel_service.enabled,
+                "providers": {},
+                "results": [],
+                "error": "Threat intelligence enrichment unavailable.",
+            }
         event.entropy_info = entropy_service.get_summary(file)
 
         if event.detected_type == "Windows Executable":
@@ -326,6 +340,16 @@ class AnalysisService:
             else None
         )
 
+        event.threat_intel_info = (
+            json.loads(analysis.threat_intel_info)
+            if analysis.threat_intel_info
+            else {
+                "enabled": False,
+                "providers": {},
+                "results": [],
+            }
+        )
+
         event.entropy_info = (
             json.loads(analysis.entropy_info)
             if analysis.entropy_info
@@ -416,6 +440,16 @@ class AnalysisService:
             json.loads(analysis.string_info)
             if analysis.string_info
             else None
+        )
+
+        event.threat_intel_info = (
+            json.loads(analysis.threat_intel_info)
+            if analysis.threat_intel_info
+            else {
+                "enabled": False,
+                "providers": {},
+                "results": [],
+            }
         )
 
         event.entropy_info = (

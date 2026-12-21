@@ -1,3 +1,4 @@
+
 class RiskService:
 
     PROCESS_INJECTION_APIS = {
@@ -43,23 +44,57 @@ class RiskService:
             evidence_categories.add(category)
 
         # 1. File validation warnings
-        warnings = getattr(event, "validation_warnings", None) or []
+        raw_warnings = getattr(event, "validation_warnings", None)
+
+        if isinstance(raw_warnings, (list, tuple, set)):
+            warnings = list(dict.fromkeys(
+                warning.strip()
+                for warning in raw_warnings
+                if isinstance(warning, str) and warning.strip()
+            ))
+        else:
+            warnings = []
 
         if warnings:
             add_finding(
                 "File validation warnings",
                 10,
-                list(dict.fromkeys(warnings)),
+                warnings,
                 "validation",
             )
 
-        pe_info = getattr(event, "pe_info", None) or {}
-        suspicious_apis = sorted(
-            set(pe_info.get("suspicious_apis") or [])
+        # 2. Normalize PE information
+        pe_info = getattr(event, "pe_info", None)
+
+        if not isinstance(pe_info, dict):
+            pe_info = {}
+
+        raw_suspicious_apis = pe_info.get("suspicious_apis")
+
+        if not isinstance(raw_suspicious_apis, (list, tuple, set)):
+            raw_suspicious_apis = []
+
+        suspicious_apis = sorted({
+            api.strip()
+            for api in raw_suspicious_apis
+            if isinstance(api, str) and api.strip()
+        })
+
+        # 3. Suspicious API imports and process injection
+        injection_apis = sorted(
+            set(suspicious_apis) & self.PROCESS_INJECTION_APIS
         )
 
-        # 2. Suspicious API imports
-        if suspicious_apis:
+        if len(injection_apis) >= 2:
+            # Avoid double-counting the same imports.
+            add_finding(
+                "Process injection API combination",
+                20,
+                injection_apis,
+                "api",
+            )
+
+        elif suspicious_apis:
             points = min(len(suspicious_apis) * 5, 15)
 
             add_finding(
@@ -69,24 +104,20 @@ class RiskService:
                 "api",
             )
 
-        # 3. Process injection API combinations
-        injection_apis = sorted(
-            set(suspicious_apis) & self.PROCESS_INJECTION_APIS
-        )
-
-        if len(injection_apis) >= 2:
-            add_finding(
-                "Process injection API combination",
-                20,
-                injection_apis,
-                "process_injection",
-            )
-
         # 4. High entropy
-        entropy_info = getattr(event, "entropy_info", None) or {}
+        entropy_info = getattr(event, "entropy_info", None)
+
+        if not isinstance(entropy_info, dict):
+            entropy_info = {}
+
         entropy = entropy_info.get("entropy", 0)
 
-        if isinstance(entropy, (int, float)) and entropy >= 7.2:
+        if (
+            isinstance(entropy, (int, float))
+            and not isinstance(entropy, bool)
+            and 0 <= entropy <= 8
+            and entropy >= 7.2
+        ):
             add_finding(
                 "High file entropy",
                 15,
@@ -96,6 +127,9 @@ class RiskService:
 
         # 5. Packer detection
         packer = pe_info.get("packer") or {}
+
+        if not isinstance(packer, dict):
+            packer = {}
 
         if packer.get("detected", False):
             reasons = packer.get("reasons") or [
@@ -114,7 +148,13 @@ class RiskService:
         rwx_sections = []
 
         for section in sections:
+            if not isinstance(section, dict):
+                continue
+
             permissions = section.get("permissions") or {}
+
+            if not isinstance(permissions, dict):
+                continue
 
             if all(
                 permissions.get(permission, False)
@@ -131,7 +171,11 @@ class RiskService:
             )
 
         # 7. YARA rule matches
-        yara_info = getattr(event, "yara_info", None) or {}
+        yara_info = getattr(event, "yara_info", None)
+
+        if not isinstance(yara_info, dict):
+            yara_info = {}
+
         yara_matches = yara_info.get("matches") or []
 
         severity_points = {
@@ -160,6 +204,7 @@ class RiskService:
             seen_rules.add(rule_name)
 
             metadata = match.get("meta") or {}
+
             if not isinstance(metadata, dict):
                 metadata = {}
 
@@ -172,6 +217,7 @@ class RiskService:
 
             if points:
                 yara_points += points
+
                 yara_evidence.append({
                     "rule": rule_name,
                     "severity": severity,
@@ -188,10 +234,18 @@ class RiskService:
             )
 
         # 8. VirusTotal file detections
-        vt_info = getattr(event, "virustotal_info", None) or {}
+        vt_info = getattr(event, "virustotal_info", None)
+
+        if not isinstance(vt_info, dict):
+            vt_info = {}
+
         detections = vt_info.get("detections") or 0
 
-        if isinstance(detections, int) and detections > 0:
+        if (
+            isinstance(detections, int)
+            and not isinstance(detections, bool)
+            and detections > 0
+        ):
             if detections >= 20:
                 points = 60
             elif detections >= 10:
@@ -214,13 +268,15 @@ class RiskService:
             )
 
         # 9. Verified threat intelligence
-        threat_info = (
-            getattr(event, "threat_intel_info", None) or {}
-        )
+        threat_info = getattr(event, "threat_intel_info", None)
+
+        if not isinstance(threat_info, dict):
+            threat_info = {}
 
         threat_results = threat_info.get("results") or []
         threat_evidence = []
         threat_points = 0
+        seen_indicators = set()
 
         for result in threat_results:
             if not isinstance(result, dict):
@@ -230,27 +286,51 @@ class RiskService:
             indicator = result.get("indicator")
             indicator_type = result.get("indicator_type")
 
-            if not isinstance(indicator, str) or not indicator:
+            # Validate provider before constructing the deduplication key.
+            if provider not in ("AbuseIPDB", "URLhaus"):
                 continue
 
-            # AbuseIPDB: require a meaningful reported confidence score.
-            if provider == "AbuseIPDB":
+            if (
+                not isinstance(indicator, str)
+                or not indicator.strip()
+                or not isinstance(indicator_type, str)
+            ):
+                continue
+
+            indicator = indicator.strip()
+
+            indicator_key = (
+                provider,
+                indicator_type,
+                indicator.lower(),
+            )
+
+            if indicator_key in seen_indicators:
+                continue
+
+            # AbuseIPDB: accept valid IP confidence scores from 50 to 100.
+            if provider == "AbuseIPDB" and indicator_type == "ip":
                 confidence_score = result.get(
-                    "abuse_confidence_score", 0
+                    "abuse_confidence_score"
                 )
 
                 if (
-                    isinstance(confidence_score, (int, float))
-                    and not isinstance(confidence_score, bool)
-                    and confidence_score >= 50
+                    isinstance(confidence_score, bool)
+                    or not isinstance(confidence_score, (int, float))
+                    or not 0 <= confidence_score <= 100
+                    or confidence_score < 50
                 ):
-                    threat_points += 10
-                    threat_evidence.append({
-                        "provider": provider,
-                        "indicator_type": indicator_type,
-                        "indicator": indicator,
-                        "abuse_confidence_score": confidence_score,
-                    })
+                    continue
+
+                seen_indicators.add(indicator_key)
+                threat_points += 10
+
+                threat_evidence.append({
+                    "provider": provider,
+                    "indicator_type": indicator_type,
+                    "indicator": indicator,
+                    "abuse_confidence_score": confidence_score,
+                })
 
             # URLhaus: only count confirmed query matches.
             elif provider == "URLhaus":
@@ -260,7 +340,9 @@ class RiskService:
                     continue
 
                 if indicator_type == "url":
+                    seen_indicators.add(indicator_key)
                     threat_points += 10
+
                     threat_evidence.append({
                         "provider": provider,
                         "indicator_type": indicator_type,
@@ -277,7 +359,9 @@ class RiskService:
                         and not isinstance(url_count, bool)
                         and url_count > 0
                     ):
+                        seen_indicators.add(indicator_key)
                         threat_points += 10
+
                         threat_evidence.append({
                             "provider": provider,
                             "indicator_type": indicator_type,
@@ -294,10 +378,13 @@ class RiskService:
                 "threat_intelligence",
             )
 
-        raw_score = sum(item["points"] for item in breakdown)
+        # 10. Final score and confidence
+        raw_score = sum(
+            item["points"] for item in breakdown
+        )
+
         score = min(raw_score, 100)
 
-        # Confidence reflects the number of evidence categories.
         category_count = len(evidence_categories)
 
         if category_count >= 3:

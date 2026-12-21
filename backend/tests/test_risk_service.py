@@ -314,3 +314,183 @@ def test_threat_intel_score_is_capped_at_20():
 
     assert result["score"] == 20
     assert result["breakdown"][0]["points"] == 20
+
+
+def test_duplicate_abuseipdb_indicator_counts_once():
+    service = RiskService()
+    result = service.get_summary(make_event(
+        threat_intel_info={
+            "results": [
+                {
+                    "provider": "AbuseIPDB",
+                    "indicator_type": "ip",
+                    "indicator": "8.8.8.8",
+                    "abuse_confidence_score": 90,
+                },
+                {
+                    "provider": "AbuseIPDB",
+                    "indicator_type": "ip",
+                    "indicator": "8.8.8.8",
+                    "abuse_confidence_score": 90,
+                },
+            ]
+        }
+    ))
+
+    assert result["score"] == 10
+
+
+def test_invalid_abuseipdb_confidence_does_not_increase_risk():
+    service = RiskService()
+    result = service.get_summary(make_event(
+        threat_intel_info={
+            "results": [
+                {
+                    "provider": "AbuseIPDB",
+                    "indicator_type": "ip",
+                    "indicator": "8.8.8.8",
+                    "abuse_confidence_score": 150,
+                }
+            ]
+        }
+    ))
+
+    assert result["score"] == 0
+
+
+def test_boolean_virustotal_detections_do_not_increase_risk():
+    service = RiskService()
+    result = service.get_summary(make_event(
+        virustotal_info={
+            "detections": True,
+            "total_engines": 70,
+        }
+    ))
+
+    assert result["score"] == 0
+
+
+def test_duplicate_urlhaus_domain_counts_once():
+    service = RiskService()
+    result = service.get_summary(make_event(
+        threat_intel_info={
+            "results": [
+                {
+                    "provider": "URLhaus",
+                    "indicator_type": "domain",
+                    "indicator": "malware.example",
+                    "query_status": "ok",
+                    "url_count": 5,
+                },
+                {
+                    "provider": "URLhaus",
+                    "indicator_type": "domain",
+                    "indicator": "malware.example",
+                    "query_status": "ok",
+                    "url_count": 5,
+                },
+            ]
+        }
+    ))
+
+    assert result["score"] == 10
+
+
+def test_malformed_pe_data_does_not_crash():
+    service = RiskService()
+    result = service.get_summary(make_event(
+        pe_info="invalid PE data"
+    ))
+
+    assert result["score"] == 0
+    assert result["verdict"] == "Benign"
+
+
+def test_malformed_pe_section_does_not_crash():
+    service = RiskService()
+    result = service.get_summary(make_event(
+        pe_info={
+            "suspicious_apis": [],
+            "sections": ["invalid section"],
+        }
+    ))
+
+    assert result["score"] == 0
+
+
+def test_malformed_entropy_data_does_not_crash():
+    service = RiskService()
+    result = service.get_summary(make_event(
+        entropy_info="invalid entropy data"
+    ))
+
+    assert result["score"] == 0
+
+
+def test_malformed_yara_data_does_not_crash():
+    service = RiskService()
+    result = service.get_summary(make_event(
+        yara_info="invalid YARA data"
+    ))
+
+    assert result["score"] == 0
+
+
+def test_malformed_threat_intel_data_does_not_crash():
+    service = RiskService()
+    result = service.get_summary(make_event(
+        threat_intel_info="invalid threat intelligence"
+    ))
+
+    assert result["score"] == 0
+
+
+def test_malformed_virustotal_data_does_not_crash():
+    service = RiskService()
+    result = service.get_summary(make_event(
+        virustotal_info="invalid VirusTotal data"
+    ))
+
+    assert result["score"] == 0
+
+
+def test_malformed_suspicious_api_entries_are_ignored():
+    service = RiskService()
+    result = service.get_summary(make_event(
+        pe_info={
+            "suspicious_apis": [
+                "VirtualAlloc",
+                None,
+                {"invalid": "entry"},
+            ]
+        }
+    ))
+
+    assert result["score"] == 5
+
+
+def test_boolean_entropy_does_not_increase_risk():
+    service = RiskService()
+    result = service.get_summary(make_event(
+        entropy_info={"entropy": True}
+    ))
+
+    assert result["score"] == 0
+
+
+def test_malformed_threat_intel_provider_is_ignored():
+    service = RiskService()
+    result = service.get_summary(make_event(
+        threat_intel_info={
+            "results": [
+                {
+                    "provider": {"invalid": "provider"},
+                    "indicator_type": "ip",
+                    "indicator": "8.8.8.8",
+                    "abuse_confidence_score": 90,
+                }
+            ]
+        }
+    ))
+
+    assert result["score"] == 0

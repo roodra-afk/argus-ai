@@ -7,11 +7,17 @@ from sqlalchemy.pool import StaticPool
 
 from app.db.database import Base, get_db
 from app.db.models import Analysis
+from app.core.config import settings
 from main import app
 
 
+
 @pytest.fixture
-def client():
+def client(monkeypatch):
+    # Keep existing API tests in local development mode.
+    monkeypatch.setattr(settings, "api_key", "")
+    monkeypatch.setattr(settings, "environment", "development")
+
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -42,6 +48,7 @@ def client():
     app.dependency_overrides.clear()
     Base.metadata.drop_all(bind=engine)
     engine.dispose()
+
 
 
 @pytest.fixture
@@ -142,3 +149,42 @@ def test_analysis_detail_returns_behavioral_findings(client):
 
     assert response.status_code == 200
     assert response.json()["behavioral_findings"] == findings
+
+
+def test_protected_endpoint_rejects_missing_api_key(client, monkeypatch):
+    monkeypatch.setattr(settings, "api_key", "test-secret")
+
+    response = client.get("/api/v1/analysis/history")
+
+    assert response.status_code == 401
+
+
+def test_protected_endpoint_rejects_invalid_api_key(client, monkeypatch):
+    monkeypatch.setattr(settings, "api_key", "test-secret")
+
+    response = client.get(
+        "/api/v1/analysis/history",
+        headers={"X-API-Key": "wrong-secret"},
+    )
+
+    assert response.status_code == 401
+
+
+def test_protected_endpoint_accepts_valid_api_key(client, monkeypatch):
+    monkeypatch.setattr(settings, "api_key", "test-secret")
+
+    response = client.get(
+        "/api/v1/analysis/history",
+        headers={"X-API-Key": "test-secret"},
+    )
+
+    assert response.status_code == 200
+
+
+def test_production_without_api_key_returns_503(client, monkeypatch):
+    monkeypatch.setattr(settings, "api_key", "")
+    monkeypatch.setattr(settings, "environment", "production")
+
+    response = client.get("/api/v1/analysis/history")
+
+    assert response.status_code == 503

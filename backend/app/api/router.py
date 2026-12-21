@@ -1,6 +1,16 @@
-import json
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+import json
+import hmac
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Header,
+    HTTPException,
+    Query,
+    UploadFile,
+)
 from fastapi.responses import FileResponse
 
 from app.core.config import settings
@@ -21,6 +31,46 @@ router = APIRouter(
 )
 
 
+# ---------------------------------------------------------
+# API Authentication
+# ---------------------------------------------------------
+
+def require_api_key(
+    x_api_key: str | None = Header(
+        default=None,
+        alias="X-API-Key"
+    )
+):
+    configured_key = settings.api_key
+
+    if not configured_key:
+        if settings.environment == "production":
+            raise HTTPException(
+                status_code=503,
+                detail="API authentication is not configured."
+            )
+
+        # Development mode: authentication is optional.
+        return
+
+    if (
+        not x_api_key
+        or not hmac.compare_digest(
+            x_api_key,
+            configured_key
+        )
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or missing API key.",
+            headers={"WWW-Authenticate": "ApiKey"},
+        )
+
+
+# ---------------------------------------------------------
+# Public endpoints
+# ---------------------------------------------------------
+
 @router.get("/")
 def root():
     return {
@@ -36,14 +86,26 @@ def health():
     }
 
 
-@router.get("/analysis/status")
+# ---------------------------------------------------------
+# Protected service status
+# ---------------------------------------------------------
+
+@router.get(
+    "/analysis/status",
+    dependencies=[Depends(require_api_key)]
+)
 def analysis_status():
     return analysis_service.get_status()
 
 
+# ---------------------------------------------------------
+# File upload and analysis
+# ---------------------------------------------------------
+
 @router.post(
     "/analysis/upload",
-    response_model=UploadResponse
+    response_model=UploadResponse,
+    dependencies=[Depends(require_api_key)]
 )
 def upload_file(
     file: UploadFile = File(...),
@@ -54,6 +116,7 @@ def upload_file(
             file,
             db,
         )
+
     except UploadValidationError as exc:
         raise HTTPException(
             status_code=exc.status_code,
@@ -73,6 +136,7 @@ def upload_file(
             if event.virustotal_info
             else None
         ),
+
         vt_total_engines=(
             event.virustotal_info["total_engines"]
             if event.virustotal_info
@@ -101,7 +165,14 @@ def upload_file(
     )
 
 
-@router.get("/analysis/history")
+# ---------------------------------------------------------
+# Analysis history
+# ---------------------------------------------------------
+
+@router.get(
+    "/analysis/history",
+    dependencies=[Depends(require_api_key)]
+)
 def analysis_history(
     page: int = Query(1, ge=1),
     limit: int = Query(10, ge=1, le=100),
@@ -151,7 +222,14 @@ def analysis_history(
     }
 
 
-@router.get("/analysis/stats")
+# ---------------------------------------------------------
+# Analysis statistics
+# ---------------------------------------------------------
+
+@router.get(
+    "/analysis/stats",
+    dependencies=[Depends(require_api_key)]
+)
 def analysis_stats(
     db=Depends(get_db),
 ):
@@ -160,11 +238,30 @@ def analysis_stats(
     return repository.get_stats()
 
 
-@router.get("/analysis/{sha256}/report")
+# ---------------------------------------------------------
+# PDF report download
+# ---------------------------------------------------------
+
+@router.get(
+    "/analysis/{sha256}/report",
+    dependencies=[Depends(require_api_key)]
+)
 def download_report(sha256: str):
+    if (
+        len(sha256) != 64
+        or any(
+            character not in "0123456789abcdefABCDEF"
+            for character in sha256
+        )
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid SHA256 hash."
+        )
+
     report_path = report_service.get_report_path(sha256)
 
-    if not report_path.exists():
+    if not report_path.is_file():
         raise HTTPException(
             status_code=404,
             detail="Analysis report not found."
@@ -177,14 +274,31 @@ def download_report(sha256: str):
     )
 
 
+# ---------------------------------------------------------
+# Retrieve analysis by SHA256
+# ---------------------------------------------------------
+
 @router.get(
     "/analysis/{sha256}",
-    response_model=UploadResponse
+    response_model=UploadResponse,
+    dependencies=[Depends(require_api_key)]
 )
 def get_analysis_by_sha256(
     sha256: str,
     db=Depends(get_db),
 ):
+    if (
+        len(sha256) != 64
+        or any(
+            character not in "0123456789abcdefABCDEF"
+            for character in sha256
+        )
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid SHA256 hash."
+        )
+
     repository = AnalysisRepository(db)
 
     analysis = repository.get_by_sha256(sha256)
@@ -276,9 +390,14 @@ def get_analysis_by_sha256(
     )
 
 
+# ---------------------------------------------------------
+# AI analysis chat
+# ---------------------------------------------------------
+
 @router.post(
     "/analysis/chat",
-    response_model=ChatResponse
+    response_model=ChatResponse,
+    dependencies=[Depends(require_api_key)]
 )
 def chat(
     request: ChatRequest,

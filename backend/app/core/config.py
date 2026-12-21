@@ -3,7 +3,6 @@ import os
 
 from dotenv import load_dotenv
 
-# Load environment variables from backend/.env
 load_dotenv()
 
 
@@ -29,6 +28,11 @@ class Settings:
             "DEBUG",
             "false"
         ).strip().lower() in ("true", "1", "yes", "on")
+
+        self.api_key = os.getenv(
+            "API_KEY",
+            ""
+        ).strip()
 
         self.allowed_origins = [
             origin.strip()

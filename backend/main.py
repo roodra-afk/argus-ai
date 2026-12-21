@@ -11,7 +11,6 @@ from app.db.database import init_db
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Initialize database tables when the application starts
     init_db()
     yield
 
@@ -20,14 +19,13 @@ app = FastAPI(
     title=settings.app_name,
     version=settings.version,
     description="AI-powered Threat Detection & Security Analytics Platform",
+    debug=settings.debug,
     lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-    ],
+    allow_origins=settings.allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
